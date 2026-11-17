@@ -120,6 +120,7 @@ test('Shift+Enter keeps a line break and Enter sends one complete message', asyn
   await composer.pressSequentially('Explain memory');
   await expect(composer).toHaveValue('Hello\nExplain memory');
   await expect(userMessages(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeEnabled();
   await composer.press('Enter');
   await expect(assistantMessages(page)).toHaveCount(1);
   await expect(userMessages(page)).toHaveCount(1);
@@ -128,7 +129,9 @@ test('Shift+Enter keeps a line break and Enter sends one complete message', asyn
 
 test('a keyboard starter returns focus to the composer after its button disappears', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Memory', exact: true }).focus();
+  const starter = page.getByRole('button', { name: 'Memory', exact: true });
+  await expect(starter).toBeEnabled();
+  await starter.focus();
   await page.keyboard.press('Enter');
   const composer = page.getByRole('textbox', { name: 'Message AdaptiveAI' });
   await expect(composer).toBeFocused();

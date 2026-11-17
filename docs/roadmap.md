@@ -2,7 +2,7 @@
 
 Keep each milestone small enough to explain and demonstrate. Every README claim should describe behavior that is implemented and verified.
 
-Current implementation: Steps 1 and 2. Step 2 uses a mock-only local endpoint and session conversations; it does not connect Gemini or persist history. See the [Step 2 walkthrough](step-2.md) for the implemented request flow and failure scenarios.
+Current implementation: Steps 1 and 2, plus the local integration portion of Step 3. The default command runs mock chat; an explicit local command uses the Gemini adapter with a server-only key and bounded transient history. Automated tests use fake provider responses. The public deployment milestone remains incomplete. See the [Step 2 walkthrough](step-2.md) for the application shell and [Step 3 walkthrough](step-3.md) for the local provider boundary.
 
 | Step | Work | Done when |
 | --- | --- | --- |
@@ -15,6 +15,13 @@ Current implementation: Steps 1 and 2. Step 2 uses a mock-only local endpoint an
 | 7. Portfolio release | Final README, screenshots, architecture decisions, live link, demo walkthrough, reproducible evaluation. | Another developer can run the project and a reviewer can verify the engineering claims. |
 
 Basic security starts before the first public AI request. Step 6 expands it; it does not introduce authentication after private data or provider keys have already been exposed.
+
+## Step 3 progress and remaining gates
+
+- Implemented local boundary: separate loopback-only entry point, explicit runtime discovery, Gemini adapter, bounded browser context, provider deadlines, and local request limits. A missing key or provider failure is visible; the app does not silently substitute a mock answer.
+- Verification boundary: unit tests replace provider fetches; browser tests use synthetic Gemini responses and the real mock Worker. A live smoke test requires a configured eligible project and is separate from CI.
+- Public launch remains pending: resolve free-service eligibility and intended audience, provision Cloudflare/Supabase, implement verified identity and ownership, and add durable idempotency and project-wide quota reservations. Process-local limits are insufficient for hosted traffic.
+- Persistent conversation history, approved memory, and evaluation remain later work. Browser-supplied context is temporary prompt input, not a trusted database record.
 
 ## Step 2 teaching sequence
 

@@ -6,9 +6,12 @@ import { ChatTranscript } from './components/ChatTranscript';
 import { ConversationDrawer } from './components/ConversationDrawer';
 import type { Turn } from './model';
 import { useChat } from './useChat';
+import { useChatRuntime } from './useChatRuntime';
 
 export function ChatWorkspace() {
-  const chat = useChat();
+  const { connection, retryConnection } = useChatRuntime();
+  const runtime = connection.status === 'ready' ? connection.runtime : null;
+  const chat = useChat(runtime);
   const drawer = useRef<HTMLDialogElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const isEmpty = chat.active.turns.length === 0;
@@ -64,13 +67,15 @@ export function ChatWorkspace() {
                 <Orb />
                 <div className="welcome-copy"><h1>How can I help today?</h1></div>
               </div>
-            ) : <ChatTranscript conversation={chat.active} busy={chat.sending} onRetry={retry} />}
+            ) : <ChatTranscript conversation={chat.active} busy={chat.sending || !runtime?.available} onRetry={retry} />}
             <ChatComposer
               inputRef={composer}
               conversationId={chat.active.id}
               draft={chat.active.draft}
               sending={chat.sending}
               showStarters={isEmpty}
+              connection={connection}
+              onRetryConnection={() => { retryConnection(); composer.current?.focus(); }}
               onDraftChange={chat.setDraft}
               onSend={send}
               onStop={stop}

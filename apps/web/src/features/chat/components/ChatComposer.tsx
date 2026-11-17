@@ -1,6 +1,8 @@
 import { useEffect, type RefObject } from 'react';
 import { MAX_MESSAGE_LENGTH } from '@adaptiveai/shared';
 import { Icon, type IconName } from '../../../components/Icon';
+import type { ChatConnection } from '../useChatRuntime';
+import { ChatConnectionNotice } from './ChatConnectionNotice';
 
 const starters: { icon: IconName; title: string; prompt: string }[] = [
   { icon: 'code', title: 'Architecture', prompt: 'Explain the AdaptiveAI architecture.' },
@@ -14,14 +16,18 @@ interface ChatComposerProps {
   draft: string;
   sending: boolean;
   showStarters: boolean;
+  connection: ChatConnection;
+  onRetryConnection: () => void;
   onDraftChange: (draft: string) => void;
   onSend: (text?: string) => void;
   onStop: () => void;
 }
 
 export function ChatComposer({
-  inputRef, conversationId, draft, sending, showStarters, onDraftChange, onSend, onStop,
+  inputRef, conversationId, draft, sending, showStarters, connection, onRetryConnection,
+  onDraftChange, onSend, onStop,
 }: ChatComposerProps) {
+  const canSend = connection.status === 'ready' && connection.runtime.available;
   useEffect(() => {
     const element = inputRef.current;
     if (!element) return;
@@ -46,7 +52,7 @@ export function ChatComposer({
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                if (!sending) onSend();
+                if (!sending && canSend) onSend();
               }
             }}
           />
@@ -60,7 +66,7 @@ export function ChatComposer({
                   <Icon name="stop" size={17} />
                 </button>
               ) : (
-                <button type="submit" className="send-button" aria-label="Send message" disabled={!draft.trim()}>
+                <button type="submit" className="send-button" aria-label="Send message" disabled={!canSend || !draft.trim()}>
                   <Icon name="arrow" size={21} />
                 </button>
               )}
@@ -77,13 +83,14 @@ export function ChatComposer({
               key={item.title}
               style={{ animationDelay: `${120 + index * 70}ms` }}
               onClick={() => onSend(item.prompt)}
+              disabled={!canSend}
             >
               <div className="starter-title"><Icon name={item.icon} size={17} /><span>{item.title}</span></div>
             </button>
           ))}
         </div>
       )}
-      <p className="composer-footnote" id="composer-hint">Demo replies · Chats clear on refresh.</p>
+      <ChatConnectionNotice connection={connection} onRetry={onRetryConnection} />
     </div>
   );
 }

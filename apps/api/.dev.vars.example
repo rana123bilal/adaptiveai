@@ -1,7 +1,9 @@
-# The mock chat milestone works without this file. Copy to .dev.vars when adding integrations.
-# These values are placeholders. Never put secrets in a VITE_ variable.
-# GEMINI_API_KEY=
-# GEMINI_CHAT_MODEL=choose-an-available-model-in-step-3
+# Copy to .dev.vars for explicit local Gemini development. npm run dev stays mock.
+# Add your own key only to the ignored .dev.vars file. Never use a VITE_ variable.
+GEMINI_API_KEY=
+GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
+# The dev:gemini command enables the local entrypoint; the deployment stays mock-only.
+# Future integrations (not connected):
 # GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 # SUPABASE_URL=https://your-project.supabase.co
 # SUPABASE_PUBLISHABLE_KEY=

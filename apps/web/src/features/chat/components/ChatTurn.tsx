@@ -51,6 +51,7 @@ export function ChatTurn({ turn, busy, onRetry }: ChatTurnProps) {
             <span>AdaptiveAI</span>
           </div>
           <div className="assistant-copy">{turn.response}</div>
+          {turn.truncated && <p className="response-limit-note">Response reached the output limit.</p>}
           <CopyResponse content={turn.response ?? ''} />
         </article>
       ) : turn.status === 'sending' ? (

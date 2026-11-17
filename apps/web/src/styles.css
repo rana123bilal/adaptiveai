@@ -179,9 +179,12 @@ textarea:focus-visible { outline: none; }
 .starter-card { min-width: 0; padding: 11px 15px; text-align: left; border: 1px solid rgb(166 213 239 / 8%); border-radius: 10px; background: linear-gradient(135deg, rgb(70 125 156 / 9%), rgb(52 95 123 / 3%)); box-shadow: 0 1px 0 rgb(193 231 255 / 2%) inset; animation: rise-in 650ms var(--ease-out) both; transition: transform .35s var(--ease-out), background .25s ease, border-color .25s ease, box-shadow .25s ease; }
 .starter-card:hover { transform: translateY(-3px); border-color: rgb(111 210 245 / 25%); background: linear-gradient(135deg, rgb(70 125 156 / 20%), rgb(52 95 123 / 10%)); box-shadow: 0 8px 25px rgb(0 0 0 / 12%); }
 .starter-card:active { transform: translateY(-1px); }
+.starter-card:disabled { opacity: .5; transform: none; }
 .starter-title { display: flex; align-items: center; gap: 8px; color: #c6d9e6; font-size: 12px; font-weight: 500; line-height: 1.5; }
 .starter-title > svg:first-child { color: #c5e1ed; }
 .composer-footnote { margin: 16px 0 0; color: #8296a8; font-size: 11px; line-height: 1.5; text-align: center; }
+.provider-disclosure { display: block; margin-top: 3px; }
+.connection-retry { margin-left: 7px; padding: 2px 3px; border: 0; border-radius: 3px; background: none; color: #b5e1ef; text-decoration: underline; text-underline-offset: 3px; }
 
 /* A fixed composer and independently scrolling transcript keep long chats usable. */
 .chat-content.has-messages { padding: 0 30px 24px; }
@@ -196,6 +199,7 @@ textarea:focus-visible { outline: none; }
 .assistant-message { margin-top: 26px; padding-right: 24px; }
 .assistant-avatar { display: grid; place-items: center; width: 27px; height: 27px; border: 1px solid #25576b; border-radius: 9px; background: linear-gradient(140deg, #183a4e, #112731); color: #71cbea; }
 .assistant-copy { padding: 13px 0 0 35px; color: #ccd9e5; font-size: 14px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
+.response-limit-note { margin: 9px 0 0 35px; color: #a9bfcd; font-size: 11px; }
 .copy-button { display: inline-flex; align-items: center; gap: 6px; margin: 11px 0 0 28px; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: #869cae; font-size: 10px; transition: background .2s ease, color .2s ease; }
 .copy-button:hover { background: rgb(194 229 251 / 6%); color: #d4e8f4; }
 .thinking-avatar { animation: glow-breathe 2s ease-in-out infinite; }
@@ -359,6 +363,7 @@ dialog::backdrop { background: rgb(2 7 13 / 64%); backdrop-filter: blur(8px); an
   .user-bubble { max-width: 100%; padding: 12px 14px; font-size: 13px; }
   .assistant-message { padding-right: 0; margin-top: 22px; }
   .assistant-copy { padding-left: 0; padding-top: 13px; font-size: 13px; line-height: 1.85; }
+  .response-limit-note { margin-left: 0; }
   .copy-button { margin-left: -7px; }
   .thinking-line { padding-left: 0; font-size: 11px; }
   .response-notice { padding: 12px; font-size: 11px; }

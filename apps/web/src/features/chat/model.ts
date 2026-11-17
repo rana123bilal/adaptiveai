@@ -5,6 +5,7 @@ export interface Turn {
   status: 'sending' | 'completed' | 'failed' | 'cancelled';
   response?: string;
   error?: string;
+  truncated?: boolean;
 }
 
 export interface Conversation {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type DemoChatRequest, type DemoChatResponse } from '@adaptiveai/shared';
-import { requestDemoReply } from './api';
+import { type ChatRuntimeResponse, type DemoChatRequest, type DemoChatResponse, type GeminiChatRequest, type GeminiChatResponse } from '@adaptiveai/shared';
+import { requestChatReply, requestChatRuntime, requestDemoReply } from './api';
 
 const input: DemoChatRequest = { clientRequestId: '00000000-0000-4000-8000-000000000001', content: 'Hello' };
 const reply: DemoChatResponse = {
@@ -8,6 +8,15 @@ const reply: DemoChatResponse = {
   clientRequestId: input.clientRequestId,
   mode: 'mock', model: 'adaptiveai-mock-v1',
   message: { id: `mock-${input.clientRequestId}`, role: 'assistant', content: 'Hello from the mock provider.' },
+};
+const liveRuntime: ChatRuntimeResponse = { mode: 'gemini', available: true, model: 'gemini-3.5-flash-lite' };
+const liveInput: GeminiChatRequest = {
+  ...input,
+  history: [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }],
+};
+const liveReply: GeminiChatResponse = {
+  ...reply, mode: 'gemini', model: liveRuntime.model, finishReason: 'stop',
+  message: { ...reply.message, id: `gemini-${input.clientRequestId}` },
 };
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -54,5 +63,74 @@ describe('chat HTTP client', () => {
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('Timed out', 'TimeoutError')));
     await expect(requestDemoReply(input, new AbortController().signal)).rejects.toMatchObject({ code: 'TIMEOUT' });
+  });
+});
+
+describe('runtime discovery and provider routing', () => {
+  it.each([
+    { mode: 'mock', available: true, model: 'adaptiveai-mock-v1' },
+    liveRuntime,
+    { ...liveRuntime, available: false },
+  ])('validates runtime readiness without generating a message: $mode/$available', async (runtime) => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(runtime));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(requestChatRuntime(new AbortController().signal)).resolves.toEqual(runtime);
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/runtime', expect.objectContaining({ method: 'GET', cache: 'no-store' }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { ...liveRuntime, mode: 'unknown' },
+    { ...liveRuntime, available: 'true' },
+    { ...liveRuntime, model: '' },
+    { ...liveRuntime, mode: 'mock' },
+  ])('rejects malformed runtime data', async (runtime) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(runtime)));
+    await expect(requestChatRuntime(new AbortController().signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  it('uses the local route with bounded context and a thirty-second client deadline', async () => {
+    const deadline = vi.spyOn(AbortSignal, 'timeout');
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ...liveReply, finishReason: 'length' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(requestChatReply(liveRuntime, liveInput, new AbortController().signal)).resolves.toMatchObject({ finishReason: 'length' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/local/chat', expect.objectContaining({ method: 'POST', body: JSON.stringify(liveInput) }));
+    expect(deadline).toHaveBeenCalledWith(30_000);
+  });
+
+  it('keeps transient history out of the mock request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(reply));
+    vi.stubGlobal('fetch', fetchMock);
+    await requestChatReply({ mode: 'mock', available: true, model: 'adaptiveai-mock-v1' }, liveInput, new AbortController().signal);
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/demo/chat', expect.objectContaining({ body: JSON.stringify(input) }));
+  });
+
+  it('rejects a mock response to a Gemini request without falling back', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(reply));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(requestChatReply(liveRuntime, liveInput, new AbortController().signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects Gemini replies belonging to another turn', async () => {
+    const other = '00000000-0000-4000-8000-000000000099';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...liveReply, clientRequestId: other, message: { ...liveReply.message, id: `gemini-${other}` } })));
+    await expect(requestChatReply(liveRuntime, liveInput, new AbortController().signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  it('does not send messages when the runtime is unavailable', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(requestChatReply({ ...liveRuntime, available: false }, liveInput, new AbortController().signal)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a provider failure safely without a mock fallback', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ error: { code: 'PROVIDER_AUTH_ERROR', message: 'private provider diagnostic', requestId: reply.requestId } }, { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(requestChatReply(liveRuntime, liveInput, new AbortController().signal)).rejects.toMatchObject({
+      code: 'PROVIDER_AUTH_ERROR', message: 'Gemini could not connect. Check the server configuration.',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

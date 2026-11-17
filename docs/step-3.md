@@ -1,0 +1,84 @@
+# Step 3: connect a local Gemini runtime
+
+This milestone adds a real provider boundary to the application shell. It implements the local portion of Step 3: server-only credentials, explicit runtime discovery, bounded conversation context, and controlled provider requests. It does not complete public deployment, authentication, durable history, long-term memory, or evaluation.
+
+The default `npm run dev` command still starts the deterministic mock. `npm run dev:gemini` selects a separate loopback-only Worker entry point. Normal builds and deployment continue to use the default entry, whose dependency graph excludes the local handler and Gemini implementation. A browser cannot select a live provider by changing a request field.
+
+## Why two entry points
+
+The local adapter needs a provider key, but the project does not yet have verified user identity, durable request budgets, or an authenticated conversation database. Publishing an unauthenticated live model proxy would expose the shared account quota. Separating the entry points lets us learn and test provider integration while keeping that unfinished production path absent from the deployed bundle.
+
+```text
+npm run dev
+  React → GET /runtime → mock → POST /demo/chat → scripted response
+
+npm run dev:gemini
+  React → GET /runtime → gemini → POST /local/chat
+                                      ↓
+                      loopback checks + validation + local limits
+                                      ↓
+                             Gemini adapter → Google
+```
+
+The runtime response contains only mode, availability, and model. Availability means local configuration passes validation; it does not make a test call to Google. Invalid discovery or missing configuration disables sending and offers **Retry connection**. Provider failures remain failures; there is no automatic switch to mock output.
+
+## Configure local access
+
+1. Check the project's access and active quotas in Google AI Studio. The selected stable model is `gemini-3.5-flash-lite`, whose standard input/output currently have a free tier. Limits are project-specific, not a universal request allowance. Sources checked 2026-11-17: [model](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite), and [quota rules](https://aistudio.google.com/docs/rate-limits).
+2. Add `GEMINI_API_KEY` to the ignored `apps/api/.dev.vars` file with your local editor. The template `apps/api/.dev.vars.example` documents the variable without a real key. Keep credentials out of source, frontend environment variables, screenshots, and chat messages.
+3. Stop any running mock development servers, then run `npm run dev:gemini` from the repository root. Open `http://localhost:5173`.
+4. Verify the Gemini footer and the notice that messages and recent replies are sent to Google. A synthetic prompt can verify the configured account separately from automated tests. A successful local configuration check alone is not a verified live connection.
+
+The command enables the local flag explicitly and binds the Worker to loopback. Do not deploy `src/local.ts`, expose the development server through a public tunnel, or treat these local controls as user authentication. No command in this setup enables billing or provisions cloud resources.
+
+## Follow one message
+
+| File | Responsibility |
+| --- | --- |
+| `apps/web/src/features/chat/useChatRuntime.ts` | Fetch and validate runtime readiness; cancel stale discovery requests and support reconnect. |
+| `apps/web/src/features/chat/history.ts` | Select bounded completed pairs before the target turn. |
+| `apps/web/src/features/chat/useChat.ts` | Session state, explicit retry/cancellation, and stale-response protection. |
+| `apps/web/src/features/chat/api.ts` | Choose the advertised endpoint and validate its response; no provider fallback. |
+| `packages/shared/src/chat.ts` / `gemini-chat.ts` | Common context limits and the strict local request/response contract. |
+| `apps/api/src/local.ts` / `local/app.ts` | Local entry point, host/origin checks, routing, and safe error handling. |
+| `apps/api/src/local/config.ts` / `limits.ts` | Local configuration and process-local request accounting. |
+| `apps/api/src/local/instructions.ts` | Versioned, server-owned project instructions; not accepted from the browser. |
+| `apps/api/src/local/routes.ts` | Validate the request, acquire/release a local slot, and return a typed response. |
+| `apps/api/src/providers/gemini.ts` | Fixed Google endpoint, server-owned instruction, provider deadline, and bounded response parsing. |
+
+The browser submits the current message and selected history. The Worker validates that input, acquires a request slot, and passes it to the provider. The adapter maps assistant history to Gemini's model role and sends the current message as a user role. The key travels only from the Worker to Google's fixed endpoint in an authentication header. The browser receives the assistant text and a finish reason, not credentials or raw provider errors.
+
+The provider uses a 1,024-token output cap and a 20-second deadline; its parser accepts exactly one response candidate. The browser allows 30 seconds for the full local chat request. Response parsing accepts bounded plain text; a token-limited answer is visibly labeled. Safety-blocked, empty, malformed, and oversized provider results become explicit errors. The application does not request tools, search, embeddings, or model training.
+
+## Temporary context is not stored memory
+
+For a follow-up message, the frontend can include at most six completed user/assistant pairs, totaling at most 24,000 UTF-16 code units. The current message has a separate 4,000-unit limit. The server revalidates those limits and caps the wire body independently. See the exact [API limits](api.md#implemented-local-gemini-exchange).
+
+The selection belongs to one conversation and stops before the requested turn. Failed, cancelled, pending, and later turns are excluded. This matters when retrying an earlier failed turn: a later answer must not become part of that earlier request's context. New chats start with an empty context window.
+
+All conversation data still lives in React state and clears on refresh. The Worker does not store it, but Gemini mode sends the current message and selected context to Google. Browser-supplied history remains untrusted input and could be edited by its sender; it is not a canonical assistant record, a verified fact, or approved long-term memory. The authenticated production design will load owned history from PostgreSQL instead.
+
+## Limits, cancellation, and retry
+
+The local Worker allows one active generation, six request starts per rolling minute, and thirty per rolling hour. These deliberately small limits reset when the process restarts and do not coordinate across processes. They reduce accidental local bursts; they cannot enforce a hosted application's shared account budget or guarantee free usage under every account configuration.
+
+Once an accepted generation starts, its allowance stays consumed even if the request fails or is cancelled. An abort can stop local work while Google has already accepted a request. The browser's existing active-request identity guard still prevents a late result from appearing in a different conversation.
+
+Neither the provider nor the client automatically retries generation. A deliberate retry reuses the turn's client request ID but performs another provider request; the result may differ. That ID is correlation only. Durable idempotency and reconciliation of uncertain provider outcomes remain requirements for public deployment.
+
+## How verification stays deterministic
+
+Run `npm run check` and `npm run test:e2e`. No automated test requires a real key or calls Google:
+
+- Provider tests replace `fetch` and cover successful parsing, HTTP failures, blocked/empty results, limits, and cancellation/deadlines.
+- Contract and local-handler tests verify input boundaries, runtime configuration, loopback restrictions, and local limits.
+- Browser tests retain the real mock Worker flow. Gemini-mode tests supply synthetic runtime and chat responses to verify disclosure, context selection, retries, output-limit notices, and reconnect behavior.
+- The architecture test follows the default Worker's imports and rejects dependency on the local entry, local implementation directory, or Gemini provider.
+
+Passing these tests validates the application's behavior around a provider; it does not prove live account access, real-model answer quality, tenant isolation, or measured improvement.
+
+## What remains before a public launch
+
+The user's goal of working while the laptop is off requires hosted infrastructure, which is not provisioned by this local milestone. The next public increment needs verified identity, owned conversation records, durable idempotency and shared budgets, Cloudflare/Supabase configuration, and a tested deployment path.
+
+The free-service decision also remains explicit. Current Gemini terms require Paid Services for clients made available to users in the EEA, Switzerland, or UK; a listed free model does not remove that condition. This project enables no billing and does not claim that worldwide public Gemini access is free. Resolve the intended audience and account eligibility before exposing a live endpoint. A clearly labeled scripted public demo remains an option while those requirements are unresolved. [Gemini terms, checked 2026-11-17](https://ai.google.dev/gemini-api/terms).

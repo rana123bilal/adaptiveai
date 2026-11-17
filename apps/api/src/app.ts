@@ -1,7 +1,7 @@
 import { API_PREFIX } from '@adaptiveai/shared';
 import { readConfig, type Env } from './config';
 import { checkOrigin, createHttpContext, preflightResponse, RequestError } from './http';
-import { demoChatResponse, healthResponse } from './routes';
+import { demoChatResponse, healthResponse, runtimeResponse } from './routes';
 
 /** CORS is a browser boundary, not authentication. The demo remains mock-only. */
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
@@ -13,8 +13,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   const path = new URL(request.url).pathname;
   const isHealth = path === `${API_PREFIX}/health`;
   const isDemo = path === `${API_PREFIX}/demo/chat`;
-  if (!isHealth && !isDemo) return http.fail(404, 'NOT_FOUND', 'This endpoint is not available.');
-  const methods = isHealth ? ['GET', 'HEAD'] : ['POST'];
+  const isRuntime = path === `${API_PREFIX}/runtime`;
+  if (!isHealth && !isDemo && !isRuntime) return http.fail(404, 'NOT_FOUND', 'This endpoint is not available.');
+  const methods = isDemo ? ['POST'] : ['GET', 'HEAD'];
 
   if (request.method === 'OPTIONS') {
     return preflightResponse(request, http, methods, isDemo ? ['content-type'] : []);
@@ -25,6 +26,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   }
 
   try {
+    if (isRuntime) return runtimeResponse(config, http);
     return isHealth ? healthResponse(http) : await demoChatResponse(request, config, http);
   } catch (error) {
     if (request.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {

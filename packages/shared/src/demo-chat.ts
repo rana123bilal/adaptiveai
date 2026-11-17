@@ -1,4 +1,6 @@
-export const MAX_MESSAGE_LENGTH = 4_000;
+import { MAX_MESSAGE_LENGTH, MAX_RESPONSE_LENGTH } from './chat';
+import { isRecord, UUID_PATTERN } from './validation';
+
 export const MAX_DEMO_BODY_BYTES = 16 * 1_024;
 
 export type DemoScenario = 'reply' | 'error' | 'slow';
@@ -21,12 +23,6 @@ export interface DemoChatResponse {
 type RequestValidation =
   | { success: true; data: DemoChatRequest }
   | { success: false; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** TypeScript checks code; this function checks untrusted network input. */
 export function parseDemoChatRequest(value: unknown): RequestValidation {
@@ -71,5 +67,5 @@ export function isDemoChatResponse(value: unknown): value is DemoChatResponse {
     && value.message.role === 'assistant'
     && typeof value.message.content === 'string'
     && value.message.content.trim().length > 0
-    && value.message.content.length <= 8_000;
+    && value.message.content.length <= MAX_RESPONSE_LENGTH;
 }

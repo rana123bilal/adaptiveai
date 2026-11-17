@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript/unstable/ast';
@@ -79,3 +79,29 @@ for (const layer of ['web', 'api', 'shared'] as const) {
     expect(violations, 'Applications import the shared public contract; shared stays framework-independent.').toEqual([]);
   });
 }
+
+test('the production Worker dependency graph excludes the local Gemini implementation', () => {
+  const configuration = readFileSync(resolve(repository, 'apps/api/wrangler.jsonc'), 'utf8');
+  expect(configuration).toMatch(/^\s*"main"\s*:\s*"src\/index\.ts"/m);
+  const visited = new Set<string>();
+  const pending = [resolve(roots.api, 'index.ts')];
+  while (pending.length) {
+    const path = pending.pop()!;
+    if (visited.has(path)) continue;
+    visited.add(path);
+    for (const specifier of importsIn(path)) {
+      const target = specifier === '@adaptiveai/shared'
+        ? resolve(roots.shared, 'index')
+        : specifier.startsWith('.') ? resolve(dirname(path), specifier) : undefined;
+      if (!target) continue;
+      const source = [target, `${target}.ts`, `${target}.tsx`, resolve(target, 'index.ts')]
+        .find((candidate) => existsSync(candidate) && /\.tsx?$/.test(candidate));
+      if (source) pending.push(source);
+    }
+  }
+  const forbidden = [...visited].filter((path) =>
+    path === resolve(roots.api, 'local.ts')
+    || within(resolve(roots.api, 'local'), path)
+    || path === resolve(roots.api, 'providers/gemini.ts'));
+  expect(forbidden.map((path) => relative(repository, path))).toEqual([]);
+});

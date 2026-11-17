@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MAX_MESSAGE_LENGTH } from '@adaptiveai/shared';
-import { ChatRequestError, requestDemoReply } from './api';
+import { MAX_MESSAGE_LENGTH, type ChatContextMessage, type ChatRuntimeResponse } from '@adaptiveai/shared';
+import { ChatRequestError, requestChatReply } from './api';
+import { selectChatHistory } from './history';
 import { createConversation, type Conversation, type Turn } from './model';
 
-export function useChat() {
+export function useChat(runtime: ChatRuntimeResponse | null) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [createConversation()]);
   const [activeId, setActiveId] = useState<string>('');
   const [announcement, setAnnouncement] = useState('');
@@ -29,18 +30,21 @@ export function useChat() {
     activeRequest.current = null;
   }, []);
 
-  const generate = useCallback(async (conversationId: string, turn: Turn) => {
-    if (activeRequest.current) return;
+  const generate = useCallback(async (conversationId: string, turn: Turn, history: ChatContextMessage[]) => {
+    if (!runtime?.available || activeRequest.current) return;
     const operation = { controller: new AbortController(), conversationId, turnId: turn.id };
     activeRequest.current = operation;
     setAnnouncement('');
-    updateTurn(conversationId, turn.id, { status: 'sending' });
+    updateTurn(conversationId, turn.id, { status: 'sending', truncated: false });
     try {
-      const result = await requestDemoReply({ clientRequestId: turn.id, content: turn.content }, operation.controller.signal);
+      const result = await requestChatReply(runtime, {
+        clientRequestId: turn.id, content: turn.content, history,
+      }, operation.controller.signal);
       // A stopped, switched, or superseded request must never insert a late reply.
       if (activeRequest.current !== operation) return;
-      updateTurn(conversationId, turn.id, { status: 'completed', response: result.message.content });
-      setAnnouncement(`AdaptiveAI replied. ${result.message.content}`);
+      const truncated = result.mode === 'gemini' && result.finishReason === 'length';
+      updateTurn(conversationId, turn.id, { status: 'completed', response: result.message.content, truncated });
+      setAnnouncement(`AdaptiveAI replied. ${result.message.content}${truncated ? ' Response reached the output limit.' : ''}`);
     } catch (error) {
       if (activeRequest.current !== operation) return;
       updateTurn(conversationId, turn.id, {
@@ -50,7 +54,7 @@ export function useChat() {
     } finally {
       if (activeRequest.current === operation) activeRequest.current = null;
     }
-  }, [updateTurn]);
+  }, [runtime, updateTurn]);
 
   function setDraft(draft: string) {
     setConversations((items) => items.map((item) => item.id === active.id ? { ...item, draft } : item));
@@ -58,7 +62,7 @@ export function useChat() {
 
   function send(text = active.draft) {
     const content = text.trim();
-    if (!content || content.length > MAX_MESSAGE_LENGTH || activeRequest.current) return;
+    if (!runtime?.available || !content || content.length > MAX_MESSAGE_LENGTH || activeRequest.current) return;
     const turn: Turn = { id: crypto.randomUUID(), content, status: 'sending' };
     setConversations((items) => items.map((item) => item.id === active.id ? {
       ...item,
@@ -66,12 +70,12 @@ export function useChat() {
       title: item.turns.length === 0 ? content.slice(0, 48) : item.title,
       turns: [...item.turns, turn],
     } : item));
-    void generate(active.id, turn);
+    void generate(active.id, turn, selectChatHistory(active.turns));
   }
 
   function retry(turn: Turn) {
     if (turn.status !== 'failed' && turn.status !== 'cancelled') return;
-    void generate(active.id, turn);
+    void generate(active.id, turn, selectChatHistory(active.turns, turn.id));
   }
 
   function newConversation() {

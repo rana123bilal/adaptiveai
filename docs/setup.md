@@ -1,6 +1,6 @@
 # Local setup and deployment preparation
 
-Status: Step 2. Local mock chat is runnable; application hosting and database setup below are plans for later milestones. The source repository is published on GitHub; the cloud application has not been provisioned.
+Status: Step 3 local integration. Mock chat runs without credentials; the separate local Gemini runtime needs a server-only key. Application hosting and database setup below remain plans. The source repository is published on GitHub; the cloud application has not been provisioned.
 
 ## Prerequisites and commands
 
@@ -13,12 +13,22 @@ npm run dev
 
 The web server uses `http://localhost:5173`; the Worker uses port `8787`. Both bind locally. Sending a message calls `/api/v1/demo/chat`, which Vite proxies to the Worker. Use **Stop response** while a request is pending or **Retry response** after cancellation or failure. Simulated failure and delay scenarios are exercised by automated tests rather than exposed as interface controls. Both servers stop with Ctrl+C. `--strictPort` prevents the frontend silently selecting a different port.
 
-Chat text stays in React memory for this session. Reloading starts a clean workspace. The Worker returns scripted responses and does not store messages or contact an AI provider. This is deliberately separate from the future authenticated conversation API.
+Chat text stays in React memory for this session. Reloading starts a clean workspace. Under `npm run dev`, the Worker returns scripted responses and does not store messages or contact an AI provider. This remains separate from the future authenticated conversation API.
+
+For local Gemini development, add `GEMINI_API_KEY` to the ignored `apps/api/.dev.vars` file using your local editor. Keep the key outside every `VITE_*` variable and never paste it into the frontend or commit it. The selected model is `gemini-3.5-flash-lite`; check the project's free-tier access and active quota in AI Studio. Stop the mock servers before starting the same local ports in Gemini mode:
+
+```sh
+npm run dev:gemini
+```
+
+The browser discovers the runtime at `/api/v1/runtime`; it shows Gemini mode and its Google data-transfer notice only for that runtime. A missing configuration or failed connection disables sending and offers **Retry connection**. Runtime availability means local configuration is present, not that Google accepted the key or has quota. A provider error stays visible and never switches silently to mock mode. See [Step 3](step-3.md) for context limits and error behavior.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start frontend and Worker together. |
 | `npm run dev:web` / `npm run dev:api` | Start either process separately. |
+| `npm run dev:gemini` | Start web and the loopback-only Gemini Worker; requires an ignored backend key. |
+| `npm run dev:api:gemini` | Start only the separate local Gemini Worker. |
 | `npm run typecheck` | Check shared types, frontend, API, and test/configuration files. |
 | `npm test` | Run Vitest contract, transport, HTTP, and architecture boundary tests. |
 | `npm run test:watch` | Watch unit tests during development. |
@@ -32,7 +42,7 @@ Dependencies are locked by `package-lock.json`. CI and fresh clones use `npm ci`
 
 ## Environment ownership
 
-Nothing needs to be copied for Step 2. The checked-in Wrangler configuration sets `DEMO_ENABLED="false"`. `npm run dev:api` passes the explicit local override `--var DEMO_ENABLED:true`, so `npm run dev` and browser tests work without exposing the fixture in a default deployment. The example files document future integrations. Do not paste secrets into chat or commit them. `.npmrc`, real environment files, private folders, credentials, and local database exports are ignored; environment example files contain placeholders only.
+Nothing needs to be copied for mock mode. The checked-in Wrangler configuration sets `DEMO_ENABLED="false"`. `npm run dev:api` passes the explicit local override `--var DEMO_ENABLED:true`, so `npm run dev` and browser tests work without exposing the fixture in a default deployment. The Gemini command explicitly selects `src/local.ts` and enables its local flag; normal builds and deployment use `src/index.ts`, which cannot call Gemini. `.npmrc`, real environment files, private folders, credentials, and local database exports are ignored; environment example files contain placeholders only.
 
 | Variable | Location later | Secret? | Purpose |
 | --- | --- | --- | --- |
@@ -41,16 +51,17 @@ Nothing needs to be copied for Step 2. The checked-in Wrangler configuration set
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Web build | No | Browser project identifier; protected by database grants and RLS. |
 | `ALLOWED_ORIGINS` | Worker configuration | No | Exact comma-separated origins; no paths, trailing slashes, or broad preview wildcard. |
 | `DEMO_ENABLED` | Worker configuration | No | Set to the literal string `true` to enable the mock-only demo route. Missing or other values disable it. Never use this flag to expose a live AI provider. |
+| `LOCAL_GEMINI_ENABLED` | Local command override | No | Enables the separate local entry point only; loopback checks still apply. It is not a production enable switch. |
 | `SUPABASE_URL` | Worker configuration | No | HTTPS project URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Worker configuration | No | Used with the verified user's JWT for ordinary reads. |
-| `GEMINI_CHAT_MODEL` | Worker configuration | No | Choose an available model after verifying account quota in Step 3. |
+| `GEMINI_CHAT_MODEL` | Worker configuration | No | Local adapter allowlists `gemini-3.5-flash-lite`; inspect project access/quota before use. |
 | `GEMINI_EMBEDDING_MODEL` | Worker configuration | No | Proposed text model `gemini-embedding-001`; recheck availability at integration. |
-| `GEMINI_API_KEY` | Worker secret; local `.dev.vars` for development | Yes | Server-only provider access. |
+| `GEMINI_API_KEY` | Local `apps/api/.dev.vars`; Worker secret for a future authenticated deployment | Yes | Server-only provider access; absent from runtime responses and web builds. |
 | `SUPABASE_SECRET_KEY` | Worker secret; restricted workflows only | Yes | Server-side access bypassing RLS; never a normal user client or browser variable. |
 
 `VITE_*` values are compiled into public JavaScript. Changing them requires rebuilding the frontend. Supabase publishable keys are designed for client exposure; secret/service-role keys are not. New secret keys and legacy `service_role` keys need equivalent care; confirm the project's key format during integration. See [Supabase API keys](https://supabase.com/docs/guides/api/api-keys).
 
-In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. In production use Cloudflare Worker secrets, not a committed file. Add an integration environment validator when those integrations actually exist. The current health endpoint deliberately reports both integrations as unconfigured even if example values are copied.
+In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. A future authenticated deployment must use Cloudflare Worker secrets, not a committed file. The local configuration validator checks the flag, allowlisted model, and presence of a nonempty key; it makes no validation request to Google. The default Worker's health remains a mock liveness check even when a key exists locally. Neither health nor runtime discovery proves provider readiness.
 
 ## Accounts and cloud resources, introduced when needed
 
@@ -61,19 +72,21 @@ In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. In p
 
 GitHub OAuth is the initial authentication choice for the portfolio audience. Email/password or magic links can follow when SMTP is configured. Supabase's [default mail service](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project-team addresses and is not a public signup mail solution.
 
-## Free-tier feasibility, checked 2026-11-16
+## Free-tier feasibility
+
+Hosting constraints checked 2026-11-16; Gemini model, pricing, quota rules, and terms checked 2026-11-17.
 
 | Service | Verified constraint | Design consequence |
 | --- | --- | --- |
 | Cloudflare Workers Free | 100,000 requests/day and 10 ms CPU per invocation; network waiting is distinct from CPU. | Keep orchestration lightweight; generate embeddings remotely; measure CPU in the deployed runtime. |
 | Cloudflare Pages Free | 500 builds/month. | Small static frontend; avoid redundant deployment pipelines. |
 | Supabase Free | 500 MB database; inactivity can trigger pausing after a week. | Bound retention and vector storage; document a restore procedure. Free hosting is not an uptime guarantee. |
-| Gemini | Model/project-specific request and token quotas. | Check AI Studio; reserve budget for generation, embeddings, validation, and evaluation. |
+| Gemini | `gemini-3.5-flash-lite` is stable and currently lists free-tier input/output; request and token quotas depend on the project/model. | Check AI Studio; local safety limits are application choices, not a claim about the account's allowance. Later reserve budget for generation, embeddings, validation, and evaluation. |
 | Gemini availability/terms | Paid Services required for clients offered to EEA, Switzerland, or UK users. | A worldwide strictly free Gemini deployment is not the assumed launch configuration. |
 
-Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing), [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [Gemini terms](https://ai.google.dev/gemini-api/terms).
+Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing), [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite), [Gemini rate limits](https://aistudio.google.com/docs/rate-limits), [Gemini terms](https://ai.google.dev/gemini-api/terms).
 
-Before Step 3, decide whether the public site offers a clearly labeled scripted demo, a live service limited to eligible audiences under the applicable terms, or a billing-enabled Gemini integration with a deliberately revised cost requirement. Billing is not enabled by this repository. Do not claim that linking billing guarantees zero charges. Keep the provider adapter so a different provider can be evaluated if strict zero-cost access is essential.
+Before completing the public portion of Step 3, resolve the intended audience and account eligibility under the provider's terms. The project currently enables no billing or public live endpoint. A clearly labeled scripted public demo remains an option while a zero-cost live launch is unresolved.
 
 Google's unpaid-service data-use terms and regional exceptions also affect what may be sent to the provider. Tenant isolation in our database does not mean prompts stay inside our database. The app must explain that chosen conversation context and memory are sent to the AI provider. Use synthetic, non-sensitive content in the portfolio demo and settle the actual deployed account's data handling before collecting real personal memory.
 
@@ -89,4 +102,4 @@ Use GitHub Actions as the single deployment authority. Create a Pages **Direct U
 
 The Vite proxy exists only in development. Production Pages must call the Worker origin configured in `VITE_API_BASE_URL`; Worker CORS must allow the exact Pages origin. A future same-origin custom-domain route is optional. Configure a Content Security Policy with the actual Supabase/Worker origins before auth launches; the current `_headers` file supplies basic browser headers only.
 
-Deploy the compatible API before a frontend depending on new routes. Smoke-test the live health endpoint, identity rejection, and a small budgeted authenticated request. Keep the previous Worker and frontend versions for rollback; use additive database changes because rolling back code does not undo a migration. No deployment workflow is enabled in Step 2.
+Deploy the compatible API before a frontend depending on new routes. Smoke-test the live health endpoint, identity rejection, and a small budgeted authenticated request. Keep the previous Worker and frontend versions for rollback; use additive database changes because rolling back code does not undo a migration. No deployment workflow is enabled by the current local integration. Do not deploy the local entry point as a substitute for authenticated production routes.

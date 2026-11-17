@@ -1,10 +1,15 @@
 import {
-  MAX_DEMO_BODY_BYTES, parseDemoChatRequest, type DemoChatResponse, type HealthResponse,
+  MAX_DEMO_BODY_BYTES, parseDemoChatRequest, type ChatRuntimeResponse, type DemoChatResponse, type HealthResponse,
 } from '@adaptiveai/shared';
 import type { AppConfig } from './config';
 import { readJson, type HttpContext } from './http';
 import { MockChatProvider } from './providers/mock';
 import { ProviderUnavailableError } from './providers/provider';
+
+export function runtimeResponse(config: AppConfig, http: HttpContext): Response {
+  const body: ChatRuntimeResponse = { mode: 'mock', available: config.demoEnabled, model: 'adaptiveai-mock-v1' };
+  return http.json(body);
+}
 
 export function healthResponse(http: HttpContext): Response {
   const body: HealthResponse = {
