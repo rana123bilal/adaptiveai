@@ -13,7 +13,7 @@ npm run dev
 
 The web server uses `http://localhost:5173`; the Worker uses port `8787`. Both bind locally. Sending a message calls `/api/v1/demo/chat`, which Vite proxies to the Worker. Use **Stop response** while a request is pending or **Retry response** after cancellation or failure. Simulated failure and delay scenarios are exercised by automated tests rather than exposed as interface controls. Both servers stop with Ctrl+C. `--strictPort` prevents the frontend silently selecting a different port.
 
-Chat text stays in React memory for this session. Reloading starts a clean workspace. Under `npm run dev`, the Worker returns scripted responses and does not store messages or contact an AI provider. This remains separate from the future authenticated conversation API.
+Guest chat text stays in React memory for this session. Reloading starts a clean workspace. Under `npm run dev`, the Worker returns scripted responses and does not store messages or contact an AI provider. Signed-in users use the separate [persistent history API](history.md).
 
 For local Gemini development, add `GEMINI_API_KEY` to the ignored `apps/api/.dev.vars` file using your local editor. Keep the key outside every `VITE_*` variable and never paste it into the frontend or commit it. The selected model is `gemini-3.5-flash-lite`; check the project's free-tier access and active quota in AI Studio. Stop the mock servers before starting the same local ports in Gemini mode:
 
@@ -29,6 +29,7 @@ The browser discovers the runtime at `/api/v1/runtime`; it shows Gemini mode and
 | `npm run dev:web` / `npm run dev:api` | Start either process separately. |
 | `npm run dev:gemini` | Start web and the loopback-only Gemini Worker; requires an ignored backend key. |
 | `npm run dev:api:gemini` | Start only the separate local Gemini Worker. |
+| `npm run history:setup` | Prepare the private Worker write key and ignored SQL installer for a new project. |
 | `npm run format` | Apply Biome formatting, import organization, and safe fixes. Review the diff before committing. |
 | `npm run lint` | Check formatting, imports, and lint rules without changing files. Warnings fail CI. |
 | `npm run typecheck` | Check shared types, frontend, API, test files, release scripts and tooling. |
@@ -44,7 +45,7 @@ Dependencies are locked by `package-lock.json`. CI and fresh clones use `npm ci`
 
 ## Optional email sign-in
 
-Follow the [Step 4 guide](step-4.md) to enable email links, configure the three exact return addresses and test a session. The frontend and Worker use the same project and publishable key. Guest chat works without them.
+Follow the [Step 4 guide](step-4.md) to enable email links, configure the three exact return addresses and test a session. The frontend and Worker use the same project and publishable key. Guest chat works without them. Before using signed-in chat, follow the [history setup](history.md) and run `npm run history:setup`.
 
 ## Environment ownership
 
@@ -62,6 +63,7 @@ Nothing needs to be copied for mock mode. The checked-in Wrangler configuration 
 | `SUPABASE_PUBLISHABLE_KEY` | Worker configuration | No | Identifies the project on the Worker’s user verification request. |
 | `GEMINI_CHAT_MODEL` | Worker configuration | No | Local adapter allowlists `gemini-3.5-flash-lite`; inspect project access/quota before use. |
 | `GEMINI_EMBEDDING_MODEL` | Worker configuration | No | Proposed text model `gemini-embedding-001`; recheck availability at integration. |
+| `HISTORY_WRITE_KEY` | Local Worker vars or Cloudflare Worker secret | Yes | Restrict generation and commits to the configured Worker. Only its digest goes in SQL. |
 | `GEMINI_API_KEY` | Local `apps/api/.dev.vars`; Worker secret for a future authenticated deployment | Yes | Server-only provider access; absent from runtime responses and web builds. |
 | `SUPABASE_SECRET_KEY` | Worker secret; restricted workflows only | Yes | Server-side access bypassing RLS; never a normal user client or browser variable. |
 
@@ -100,7 +102,7 @@ Google's unpaid-service data-use terms and regional exceptions also affect what 
 
 ## Publishing the scripted demo
 
-The first release used the Cloudflare dashboard. The guest demo works without credentials. Email sign-in requires public Supabase configuration on both deployments. Use only the compiled public files for each service.
+The first release used the Cloudflare dashboard. The guest demo works without credentials. Email sign-in requires public Supabase configuration on both deployments. Apply the [history migration](history.md) and provision `HISTORY_WRITE_KEY` as a Worker secret before publishing the account workspace through either release path. Use only the compiled public files for each service.
 
 ### Dashboard release
 

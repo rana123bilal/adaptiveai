@@ -1,10 +1,28 @@
 # Database design
 
-**Status: Step 1 design; none of these tables, policies, or functions is deployed or implemented.** This document is the contract for later Supabase migrations. Do not interpret the scaffold as providing database security yet.
+## Implemented conversation history
 
-Use Supabase PostgreSQL as the system of record. PostgreSQL stores conversation history, feedback, approved memory, and evaluation records together; pgvector adds semantic retrieval without another database. Supabase Auth owns identity in `auth.users`: do not create a second password or identity table.
+The [history migration](../supabase/migrations/20261219000000_conversation_history.sql) targets Supabase PostgreSQL 15 or newer. Supabase Auth owns identity in `auth.users`. See [history setup](history.md) for installing the schema and configuring the Worker.
 
-## Conventions and invariants
+| Relation | Purpose and constraints |
+| --- | --- |
+| `public.conversations` | Owner, conversation UUID, title up to 120 characters and timestamps. The sidebar pages by descending update time and UUID. |
+| `public.messages` | Only completed exchanges. Odd sequences hold the prompt, even sequences hold the reply and model metadata. Each role is unique per owner and request UUID. The conversation and owner form a composite foreign key. |
+| `public.history_turns` | An invoker view joins adjacent messages with the same owner, conversation and request. Message policies apply on both sides. |
+| `private.history_config` | Stores the SHA-256 digest of a random Worker key. The browser has no access to the key or this table. |
+| `private.deleted_conversations` | Keeps only owner and conversation IDs until account deletion. A late retry cannot restore deleted content. |
+
+Row-level security restricts reads to the authenticated, non-anonymous owner. Clients have no direct table write grants. The six public history functions run with invoker rights. Privileged implementations in the unexposed `history_internal` schema verify ownership explicitly. Generating and committing a reply also requires the Worker key. The Worker uses the user's token and a publishable key without a service role.
+
+Preparing a turn reads the conversation version and recent context. Appending checks the version again and commits both messages together. Committed retries recover the stored answer. Overlapping requests can still generate twice before either commits. Deleting a conversation cascades to its messages. Deleting the owner also removes deletion markers.
+
+Run `npm run check` to exercise the migration against disposable PostgreSQL databases, including two-account isolation, stale writes and retry recovery. See [the API contract](api.md#conversation-history) for pagination and errors.
+
+## Planned extensions
+
+The remaining sections describe proposals for future migrations, including additional message states, durable usage reservations, feedback, vector search and evaluation. The migration linked above is authoritative for the current schema.
+
+### Conventions and invariants
 
 - IDs are `uuid` with server-generated defaults; timestamps are `timestamptz` in UTC. Required fields are non-null unless marked `?`.
 - Every tenant table has `user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE`. `user_id` is immutable and originates from a **verified** token, never the request body.
@@ -13,7 +31,7 @@ Use Supabase PostgreSQL as the system of record. PostgreSQL stores conversation 
 - Apply bounded lengths and enum/check constraints in both request validation and SQL. Suggested starting limits: user message 4,000 characters, correction 4,000, memory 2,000, title 120. Token budgets are enforced separately.
 - PostgreSQL grants and RLS are separate controls. Schema migrations must include both and explicit function `EXECUTE` grants.
 
-## Public tenant tables
+### Proposed public tenant tables
 
 These tables are readable only by their owner. All application writes initially go through Worker-controlled RPCs; users do not receive direct table write grants.
 
@@ -31,7 +49,7 @@ Start with exact cosine search over the owner's active memories. Small tenant co
 
 Optional future `user_preferences` stores application settings only: `user_id uuid PK REFERENCES auth.users(id) ON DELETE CASCADE`, `memory_enabled boolean DEFAULT false`, `created_at`, `updated_at`. Turning memory off stops retrieval and new memory ingestion; an explicit forget action deletes existing memories. Until this table is implemented, memory must stay disabled rather than silently assuming consent.
 
-## Private operational tables
+### Private operational tables
 
 Place these in a `private` schema excluded from the Supabase Data API. Revoke schema access from `anon` and `authenticated`. Enable RLS as an additional defense; expose no end-user policies. Worker routines access only the records required by their operation.
 
@@ -45,7 +63,7 @@ Place these in a `private` schema excluded from the Supabase Data API. Revoke sc
 
 Use PostgreSQL row locks/atomic updates in one transaction to reserve both the user and global allowance, always locking in the same order. Reject before the Gemini call when either cap is exhausted. Settle once using the reservation ID. Request-count limits remain useful where exact provider token accounting is unavailable. These database limits are separate from approximate Cloudflare burst protection.
 
-## Permission matrix and RPC boundary
+### Permission matrix and RPC boundary
 
 | Operation | `anon` | `authenticated` with user JWT | Worker with server credential |
 | --- | --- | --- | --- |
@@ -68,7 +86,7 @@ RPCs that must be exposed through PostgREST live in an exposed schema but have `
 
 `match_my_memories(query_embedding, embedding_model, embedding_version, limit)` runs as security invoker, caps `limit` (initially five), filters to the caller's `user_id`, `state = active`, and compatible embedding settings, then orders by cosine distance. It accepts no caller-selected user ID. Similarity cutoffs are tuned on evaluation data; do not assume one threshold works for every embedding model. [Permission-aware RAG](https://supabase.com/docs/guides/ai/rag-with-permissions)
 
-## Correction and memory lifecycle
+### Correction and memory lifecycle
 
 1. **Submission:** write immutable original feedback with `submitted`, plus a validation event. Ignore any client-supplied approval/status/model/owner fields. Feedback must reference the owner's completed assistant answer.
 2. **Validation:** enforce size/schema limits; detect empty, duplicate, contradictory, unsafe-to-store, or instruction-like content; record validator version and reason codes. An LLM may assist with classification, but its agreement does not prove a fact. Failed checks produce `rejected`; valid candidates become `needs_review`.
@@ -79,7 +97,7 @@ RPCs that must be exposed through PostgREST live in an exposed schema but have `
 
 The user can confirm a preference such as preferred response length; that does not establish a universal fact. All memory remains scoped to the submitting user. A shared knowledge base is outside the initial design.
 
-## Chat consistency and deletion
+### Chat consistency and deletion
 
 `begin_chat_request` atomically checks conversation ownership, reserves budget, creates the user message plus pending assistant row, and records the idempotency job. Assign message sequences while locking the conversation row. Initially allow one active generation per conversation; concurrent requests return a conflict. Finish the transaction **before** calling Gemini. `complete_chat_request` writes the answer, provenance, usage, and terminal state together. A known provider failure produces a failed message/job. If a timeout or expired lease leaves the upstream outcome uncertain, mark the job `unknown` and the message failed with an `UPSTREAM_OUTCOME_UNKNOWN` code; retain the conservative quota reservation. Replaying that idempotency key reports the existing unknown outcome and never silently calls Gemini again. A new attempt requires a new explicit request; a late response cannot overwrite a finalized retry. The request-status API maps `reserved/running` to `pending` and preserves `completed/failed/unknown`.
 
@@ -87,7 +105,7 @@ Deleting a conversation cascades to its messages, feedback, source-linked memori
 
 Account deletion removes all tenant rows, private evaluation snapshots/results, audit events, jobs, and user quota buckets. Aggregate application counters may remain only without user identifiers/content. Database backups and upstream provider retention are separate from live-row deletion and must be accurately described in the privacy notice; do not promise instant erasure from providers.
 
-## Required verification before use
+### Required verification before use
 
 - Integration tests authenticate as user A and user B and attempt cross-user reads, writes, child-row references, retrieval RPCs, deletion, and evaluation access.
 - Call Supabase REST directly with a user's token: attempts to forge an assistant row, approve feedback, activate memory, invoke privileged RPCs, or read the private schema must fail.

@@ -16,6 +16,8 @@ interface ChatComposerProps {
   conversationId: string;
   draft: string;
   sending: boolean;
+  signedIn: boolean;
+  unconfirmed: boolean;
   showStarters: boolean;
   connection: ChatConnection;
   onRetryConnection: () => void;
@@ -29,6 +31,8 @@ export function ChatComposer({
   conversationId,
   draft,
   sending,
+  signedIn,
+  unconfirmed,
   showStarters,
   connection,
   onRetryConnection,
@@ -36,7 +40,7 @@ export function ChatComposer({
   onSend,
   onStop,
 }: ChatComposerProps) {
-  const canSend = connection.status === 'ready' && connection.runtime.available;
+  const canSend = !unconfirmed && connection.status === 'ready' && connection.runtime.available;
   // biome-ignore lint/correctness/useExhaustiveDependencies: Re-measure the mounted textarea after edits and conversation switches.
   useEffect(() => {
     const element = inputRef.current;
@@ -122,7 +126,12 @@ export function ChatComposer({
           ))}
         </section>
       )}
-      <ChatConnectionNotice connection={connection} onRetry={onRetryConnection} />
+      <ChatConnectionNotice
+        connection={connection}
+        signedIn={signedIn}
+        unconfirmed={unconfirmed && !sending}
+        onRetry={onRetryConnection}
+      />
     </div>
   );
 }

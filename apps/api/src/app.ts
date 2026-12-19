@@ -1,8 +1,9 @@
 import { meResponse } from './auth';
 import { type Env, readConfig } from './config';
+import { conversationsResponse } from './conversations';
 import { createHttpContext } from './http';
 import { dispatchRequest } from './router';
-import { demoChatResponse, healthResponse, runtimeResponse } from './routes';
+import { demoChatResponse, generateMockReply, healthResponse, runtimeResponse } from './routes';
 
 /** CORS is a browser boundary, not authentication. The demo remains mock-only. */
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
@@ -12,6 +13,8 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     health: () => healthResponse(config, http),
     runtime: () => runtimeResponse(config, http),
     me: () => meResponse(request, config.supabase, http),
+    conversations: (id) =>
+      conversationsResponse(request, config, http, config.demoEnabled ? generateMockReply : undefined, id),
     chatPath: '/demo/chat',
     chat: () => demoChatResponse(request, config, http),
   });

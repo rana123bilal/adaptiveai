@@ -387,3 +387,35 @@
     font-size: 25px;
   }
 }
+
+.history-opening {
+  margin: auto;
+}
+.history-status {
+  flex: 0 0 auto;
+  padding: 8px 0 14px;
+  color: #a7bfce;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.history-status [role="alert"] {
+  margin-bottom: 6px;
+  color: #f0c4ae;
+}
+.history-link {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid #26495e;
+  color: #b6e2f5;
+  background: #112839;
+  font-size: 12px;
+  transition: background 0.2s ease;
+}
+.history-link:hover {
+  background: #19384e;
+}
+.rail-button.selected:disabled {
+  transform: none;
+  opacity: 0.5;
+}

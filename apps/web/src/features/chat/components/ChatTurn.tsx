@@ -33,10 +33,11 @@ function CopyResponse({ content }: { content: string }) {
 interface ChatTurnProps {
   turn: Turn;
   busy: boolean;
+  signedIn: boolean;
   onRetry: () => void;
 }
 
-export function ChatTurn({ turn, busy, onRetry }: ChatTurnProps) {
+export function ChatTurn({ turn, busy, signedIn, onRetry }: ChatTurnProps) {
   return (
     <div className="chat-turn">
       <article className="user-message message-enter" aria-label="Your message">
@@ -81,6 +82,7 @@ export function ChatTurn({ turn, busy, onRetry }: ChatTurnProps) {
           <div>
             <p role={turn.status === 'failed' ? 'alert' : 'status'}>
               {turn.status === 'cancelled' ? 'Response stopped.' : turn.error}
+              {signedIn && ' We couldn’t confirm whether this exchange was saved.'}
             </p>
             <button
               type="button"

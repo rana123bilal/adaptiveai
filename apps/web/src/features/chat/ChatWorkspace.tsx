@@ -2,19 +2,27 @@ import './ChatWorkspace.css';
 import { type ReactNode, useRef } from 'react';
 import { Icon } from '../../components/Icon';
 import { Orb } from '../../components/Orb';
+import type { HistoryClient } from './api/historyClient';
 import { ChatComposer } from './components/ChatComposer';
 import { ChatTranscript } from './components/ChatTranscript';
 import { ConversationDrawer } from './components/ConversationDrawer';
+import { HistoryStatus } from './components/HistoryStatus';
 import { useChat } from './hooks/useChat';
 import { useChatRuntime } from './hooks/useChatRuntime';
 import type { Turn } from './model/conversation';
 
-export function ChatWorkspace({ account }: { account: ReactNode }) {
+interface ChatWorkspaceProps {
+  account: ReactNode;
+  history?: HistoryClient | undefined;
+}
+
+export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
   const { connection, retryConnection } = useChatRuntime();
   const runtime = connection.status === 'ready' ? connection.runtime : null;
-  const chat = useChat(runtime);
+  const chat = useChat(runtime, history);
   const drawer = useRef<HTMLDialogElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const opening = chat.openingList ? chat.conversationPage : chat.openingChat ? chat.messagePage : null;
   const isEmpty = chat.active.turns.length === 0;
 
   function newChat() {
@@ -40,8 +48,8 @@ export function ChatWorkspace({ account }: { account: ReactNode }) {
 
   return (
     <div className="app-outer">
-      <a className="skip-link" href="#message-input">
-        Skip to message
+      <a className="skip-link" href={opening ? '#history-loading' : '#message-input'}>
+        {opening ? 'Skip to chat history' : 'Skip to message'}
       </a>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {chat.announcement}
@@ -53,7 +61,13 @@ export function ChatWorkspace({ account }: { account: ReactNode }) {
             <i />
           </div>
           <div className="rail-group">
-            <button type="button" className="rail-button selected" aria-label="New chat" onClick={newChat}>
+            <button
+              type="button"
+              className="rail-button selected"
+              aria-label="New chat"
+              disabled={chat.openingList}
+              onClick={newChat}
+            >
               <Icon name="plus" />
               <span className="rail-tooltip">New chat</span>
             </button>
@@ -75,7 +89,7 @@ export function ChatWorkspace({ account }: { account: ReactNode }) {
               <span>
                 Adaptive<span className="brand-ai">AI</span>
               </span>
-              {!isEmpty && (
+              {(!isEmpty || chat.openingChat) && (
                 <>
                   <span className="header-divider" />
                   <span className="header-context">{chat.active.title}</span>
@@ -85,7 +99,15 @@ export function ChatWorkspace({ account }: { account: ReactNode }) {
             {account}
           </header>
           <main className={`chat-content ${isEmpty ? 'is-empty' : 'has-messages'}`}>
-            {isEmpty ? (
+            {opening ? (
+              <div className="history-opening" id="history-loading" tabIndex={-1}>
+                <HistoryStatus
+                  page={opening}
+                  kind={chat.openingList ? 'conversations' : 'messages'}
+                  initial
+                />
+              </div>
+            ) : isEmpty ? (
               <div className="welcome">
                 <Orb />
                 <div className="welcome-copy">
@@ -96,25 +118,31 @@ export function ChatWorkspace({ account }: { account: ReactNode }) {
               <ChatTranscript
                 key={chat.active.id}
                 conversation={chat.active}
+                signedIn={Boolean(history)}
+                page={chat.messagePage}
                 busy={chat.sending || !runtime?.available}
                 onRetry={retry}
               />
             )}
-            <ChatComposer
-              inputRef={composer}
-              conversationId={chat.active.id}
-              draft={chat.active.draft}
-              sending={chat.sending}
-              showStarters={isEmpty}
-              connection={connection}
-              onRetryConnection={() => {
-                retryConnection();
-                composer.current?.focus();
-              }}
-              onDraftChange={chat.setDraft}
-              onSend={send}
-              onStop={stop}
-            />
+            {!opening && (
+              <ChatComposer
+                inputRef={composer}
+                conversationId={chat.active.id}
+                draft={chat.active.draft}
+                sending={chat.sending}
+                signedIn={Boolean(history)}
+                unconfirmed={chat.unconfirmed}
+                showStarters={isEmpty}
+                connection={connection}
+                onRetryConnection={() => {
+                  retryConnection();
+                  composer.current?.focus();
+                }}
+                onDraftChange={chat.setDraft}
+                onSend={send}
+                onStop={stop}
+              />
+            )}
           </main>
         </section>
       </div>
@@ -123,6 +151,10 @@ export function ChatWorkspace({ account }: { account: ReactNode }) {
         dialogRef={drawer}
         conversations={chat.conversations}
         activeId={chat.active.id}
+        openingList={chat.openingList}
+        activeBusy={chat.sending || chat.messagePage?.state.status === 'loading'}
+        actions={chat.actions}
+        page={chat.conversationPage}
         onNewChat={newChat}
         onSelect={chat.selectConversation}
       />

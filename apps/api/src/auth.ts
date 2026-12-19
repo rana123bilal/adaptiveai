@@ -1,7 +1,7 @@
 import { isMeResponse, type MeResponse, type SupabaseConfig } from '@adaptiveai/shared';
-import { type HttpContext, RequestError, readJson } from './http';
+import { type HttpContext, RequestError } from './http';
+import { SupabaseHttpError, type SupabaseSession, supabaseJson } from './supabase';
 
-const AUTH_DEADLINE_MS = 5_000;
 const MAX_USER_BYTES = 64 * 1_024;
 const MAX_TOKEN_LENGTH = 8 * 1_024;
 
@@ -32,40 +32,21 @@ function verifiedUser(value: unknown): MeResponse['user'] {
 export async function requireUser(
   request: Request,
   config: SupabaseConfig | undefined,
-): Promise<MeResponse['user']> {
+): Promise<{ user: MeResponse['user']; session: SupabaseSession }> {
   const { signal } = request;
   signal.throwIfAborted();
   const token = bearerToken(request);
   if (!config) throw new RequestError(503, 'AUTH_NOT_CONFIGURED', 'Sign-in is not configured.');
 
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  const timer = setTimeout(abort, AUTH_DEADLINE_MS);
-  let response: Response | undefined;
+  const session = { project: config, token, signal };
   try {
-    response = await fetch(`${config.url}/auth/v1/user`, {
-      method: 'GET',
-      headers: { apikey: config.publishableKey, Authorization: `Bearer ${token}` },
-      redirect: 'manual',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    controller.signal.throwIfAborted();
-    if ([400, 401, 403].includes(response.status)) throw unauthorized();
-    if (response.status !== 200) throw unavailable();
-    const { headers, body } = response;
-    const value = await readJson({ headers, body, signal: controller.signal }, MAX_USER_BYTES);
-    controller.signal.throwIfAborted();
-    return verifiedUser(value);
+    const user = verifiedUser(await supabaseJson(session, MAX_USER_BYTES));
+    return { user, session };
   } catch (error) {
     if (signal.aborted || (error instanceof RequestError && error.status === 401)) throw error;
+    if (error instanceof SupabaseHttpError && [400, 401, 403].includes(error.status)) throw unauthorized();
     // Hide upstream transport, timeout and body parsing details.
     throw unavailable();
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', abort);
-    if (response && !response.bodyUsed) void response.body?.cancel().catch(() => undefined);
   }
 }
 
@@ -74,6 +55,7 @@ export async function meResponse(
   config: SupabaseConfig | undefined,
   http: HttpContext,
 ): Promise<Response> {
-  const body: MeResponse = { user: await requireUser(request, config) };
+  const { user } = await requireUser(request, config);
+  const body: MeResponse = { user };
   return http.json(body);
 }

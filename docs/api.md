@@ -1,6 +1,6 @@
 # AdaptiveAI API design
 
-The [public Worker](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) serves health, runtime discovery, and scripted demo chat. A separate loopback-only entry point serves local Gemini chat. The authenticated conversation, memory, feedback, and evaluation routes remain planned. Unknown routes, including `/local/chat` on the public Worker, return `404`.
+The [public Worker](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) serves health, runtime discovery, and scripted demo chat. A separate loopback-only entry point serves local Gemini chat. The Worker now implements authenticated conversation routes. Memory, feedback and evaluation remain planned. Unknown routes, including `/local/chat` on the public Worker, return `404`.
 
 Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by the Supabase SDK rather than a duplicate `/login` API.
 
@@ -11,6 +11,7 @@ Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by 
 | GET, HEAD | `/health` | Public | Worker liveness; no Gemini or database call. |
 | GET, HEAD | `/runtime` | Default Worker; loopback only in local entry | Explicit mode, local availability, and model; never a provider call or secret. |
 | GET | `/me` | Supabase bearer token | Verified account ID and nullable email on either Worker entry. |
+| GET, POST, PATCH, DELETE | [Conversation routes](#conversation-history) | Supabase bearer token | List, open, continue, rename and delete owned chats on either Worker entry. |
 | POST | `/demo/chat` | Demo only; no authentication | Scripted mock response when `DEMO_ENABLED="true"`; no persistence or upstream AI call. |
 | POST | `/local/chat` | Separate local entry only | Bounded transient context sent to Gemini; no authentication or persistence. Absent from the default Worker. |
 
@@ -38,7 +39,7 @@ Send `GET /api/v1/me` with `Authorization: Bearer <access-token>`. The Worker ca
 { "user": { "id": "fd7317a4-d6e5-4db4-b69d-fb6756947780", "email": "user@example.test" } }
 ```
 
-A missing email is represented by `null`. The response has `Cache-Control: no-store`. Only this route permits the `Authorization` request header in CORS preflight. It uses the same exact browser origin allowlist as chat. A health status of `supabase: configured` only indicates that the URL and publishable key have the expected format.
+A missing email is represented by `null`. The response has `Cache-Control: no-store`. The account and conversation routes permit the `Authorization` request header in CORS preflight. It uses the same exact browser origin allowlist as chat. A health status of `supabase: configured` only indicates that the URL and publishable key have the expected format.
 
 | Status | Error | Meaning |
 | --- | --- | --- |
@@ -46,6 +47,32 @@ A missing email is represented by `null`. The response has `Cache-Control: no-st
 | 503 | `AUTH_NOT_CONFIGURED` | Missing or invalid Worker project settings. |
 | 503 | `AUTH_UNAVAILABLE` | Supabase unavailable, response invalid or verification exceeded five seconds. |
 | 408 | `REQUEST_CANCELLED` | Client cancelled the request. |
+
+## Conversation history
+
+These endpoints require a verified Supabase bearer token on both Worker entries. Responses use `Cache-Control: no-store`. Guests continue to use the separate chat routes. See the [storage and setup guide](history.md).
+
+| Method | Path | Successful result |
+| --- | --- | --- |
+| GET | `/conversations` | `200` with `conversations` (up to 25 summaries, newest first) and nullable `nextCursor`. For the next page, send both `beforeTime` and `beforeId` using the cursor’s exact `updatedAt` and `id`. |
+| GET | `/conversations/:id/messages` | `200` with `conversation`, up to 20 complete `turns` in chronological order and nullable `nextBefore`. Send `?before=<nextBefore>` for older pairs. |
+| POST | `/conversations/:id/messages` | `200` with the committed turn, including on replay. The first successful turn creates the chat. |
+| PATCH | `/conversations/:id` | Send `{"title":"Project notes"}` (1–120 characters). Returns `200` and the updated summary. |
+| DELETE | `/conversations/:id` | `204` with no body. Deletes all messages in the conversation. |
+
+A summary contains `id`, `title` and `updatedAt`. The client generates a fresh UUID for each conversation and a separate UUID for each prompt. The first prompt sets `create` to true. Later prompts set it to false. Retry the same request with the same IDs and content.
+
+```json
+{
+  "clientRequestId": "e9c9b8cb-0959-4c05-b025-60dead90dd91",
+  "content": "What does this project do?",
+  "create": true
+}
+```
+
+A committed turn has `id` (the request ID), `sequence` (user message position), `content`, `response` and `truncated`. The Worker loads recent history and generates the assistant text. Extra fields, including user IDs, supplied history, roles or responses, return `400`. The request limit is 16 KiB and the prompt limit is 4,000 characters.
+
+A missing or invalid session returns `401`. Foreign and unknown conversations both return `404`. Reusing a committed request ID with different content or appending against stale context returns `409 HISTORY_CONFLICT`. A missing write key or unavailable database returns `503 HISTORY_UNAVAILABLE`. A disabled provider returns `503 CHAT_UNAVAILABLE` for new generation. A failed or interrupted request may be retried with the same ID. Concurrent generation is possible before either attempt commits.
 
 ## Runtime discovery
 
@@ -140,7 +167,7 @@ Content-Type: application/json
 
 The example is illustrative, not a recorded live result. `history` is required, with an empty array for the first turn. Only `clientRequestId`, `content`, and `history` are accepted. The current message is trimmed and bounded to 4,000 UTF-16 code units. History contains at most 12 messages in complete alternating user/assistant pairs, with at most 24,000 code units total; user messages are capped at 4,000 and assistant messages at 8,000. The independent wire-body limit is 128 KiB. System roles, model overrides, unknown fields, and malformed JSON are rejected.
 
-History is untrusted browser context. It is not proof that an assistant generated a past message, a stored conversation, or approved memory. The frontend selects only completed pairs preceding the requested turn and never adds another conversation's messages. Failed, cancelled, pending, and later turns are excluded. The future authenticated API will load canonical history from the database instead.
+History is untrusted browser context. It is not proof that an assistant generated a past message, a stored conversation, or approved memory. The frontend selects only completed pairs preceding the requested turn and never adds another conversation's messages. Failed, cancelled, pending, and later turns are excluded. The authenticated conversation API loads canonical history from PostgreSQL.
 
 The adapter sends one request to the fixed Gemini endpoint, with a server-owned system instruction, a 1,024-token output cap, and a 20-second deadline. It accepts exactly one response candidate, bounds upstream JSON to 64 KiB, and caps accepted answer text at 8,000 code units. A normal completion returns `finishReason: "stop"`; an accepted token-limited partial answer returns `"length"`, which the interface labels. Blocked, empty, malformed, or oversized results return errors instead of invented successful answers.
 
@@ -170,12 +197,6 @@ All routes below require a verified Supabase bearer token except the public synt
 | PATCH | `/me/settings` | `200` update memory opt-in and other allowlisted preferences. |
 | GET | `/me/export` | `200` bounded export of the caller's records, with cursor for larger exports. |
 | DELETE | `/me` | `202` start idempotent account/data deletion; invalidate access and remove derived data. |
-| GET | `/conversations` | `200` cursor-paginated conversation summaries. |
-| POST | `/conversations` | `201` create an owner-bound conversation. |
-| PATCH | `/conversations/:id` | `200` update the conversation title. |
-| DELETE | `/conversations/:id` | `204` delete conversation and invalidate/delete derived memories. |
-| GET | `/conversations/:id/messages` | `200` cursor-paginated persisted messages and generation states. |
-| POST | `/conversations/:id/messages` | `201` persist user message and completed assistant answer; idempotency required. |
 | GET | `/requests/:id` | `200` inspect an owned generation request after timeout/disconnection. |
 | POST | `/messages/:id/feedback` | `201` submit rating and optional correction for an owned assistant message. |
 | GET | `/feedback` | `200` list the caller's submissions and review decisions. |
@@ -191,7 +212,9 @@ All routes below require a verified Supabase bearer token except the public synt
 
 The dashboard does not grant access to other users' conversations. Public evaluation results, if added, are an explicit projection of synthetic/publishable data. Evaluation jobs are initiated by an authenticated operator or controlled CI identity, not any signed-in visitor.
 
-## Request conventions
+## Proposed conventions for future endpoints
+
+The [current history API](#conversation-history) uses explicit page cursors and a request UUID in the body. The conventions below apply to the proposed production design.
 
 Send `Authorization: Bearer <access-token>` and `Content-Type: application/json`. Mutating requests that can create work use `Idempotency-Key: <UUID>`. The Worker rejects client-supplied `user_id`, assistant roles, validation status, model overrides, and other unexpected privileged fields. It derives ownership from verified claims.
 

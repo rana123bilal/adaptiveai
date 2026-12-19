@@ -113,7 +113,7 @@ describe('HTTP route and origin boundary', () => {
     },
   );
 
-  it('keeps future canonical chat endpoints unavailable', async () => {
+  it('rejects a malformed conversation ID before dispatch', async () => {
     const response = await handleRequest(
       new Request('http://localhost/api/v1/conversations/123/messages', { method: 'POST' }),
       env,

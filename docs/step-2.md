@@ -11,7 +11,7 @@ Step 2 builds the real application shell around a deterministic mock provider. T
 - Stop response and automatic cancellation when changing conversations, with guards against stale responses.
 - Motion for the interface and message transitions, with reduced-motion support.
 
-Authentication, Gemini, durable history, vector search, approved memory, feedback review, and measured evaluation remain future work. Session conversations do not demonstrate tenant isolation or long-term learning.
+This walkthrough covers guest chat. Later steps add [local Gemini](step-3.md), [email authentication](step-4.md) and [private history](history.md).
 
 ## Follow one request
 

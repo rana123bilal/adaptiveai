@@ -55,22 +55,34 @@
   scrollbar-width: thin;
   scrollbar-color: #2d455b transparent;
 }
-.history-item {
+.history-row {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 10px;
-  width: 100%;
-  padding: 13px 11px;
   border: 1px solid transparent;
   border-radius: 9px;
-  background: transparent;
   color: #94aec1;
-  text-align: left;
-  font-size: 12px;
   transition:
     background 0.2s ease,
     color 0.2s ease;
+}
+.history-item {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+}
+.history-item small {
+  color: #adcbdd;
+  font-size: 11px;
 }
 .history-item > span {
   flex: 1;
@@ -79,17 +91,14 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.history-item:hover {
+.history-row:hover {
   background: rgb(156 210 245 / 6%);
   color: #d6e9f4;
 }
-.history-item.active {
+.history-row.active {
   border-color: #25465c;
   background: #173043;
   color: #d3edf7;
-}
-.history-item > svg:last-child {
-  color: #5d8199;
 }
 .history-privacy {
   flex: 0 0 auto;
@@ -112,6 +121,9 @@
   }
 }
 @media (max-width: 700px) {
+  .history-panel {
+    padding-inline: 16px;
+  }
   .history-dialog {
     inset: 0 auto 0 0;
     height: 100dvh;
@@ -119,4 +131,110 @@
     width: min(340px, calc(100vw - 35px));
     border-radius: 0 20px 20px 0;
   }
+}
+
+.history-edit {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  color: #93afc1;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+.history-edit:last-child {
+  margin-right: 4px;
+}
+.history-edit svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.history-edit:enabled:hover {
+  background: #254456;
+  color: #d3edf7;
+}
+.history-edit.delete:enabled:hover {
+  background: #452b35;
+  color: #ffb9b1;
+}
+.history-action {
+  width: min(390px, calc(100vw - 32px));
+  margin: auto;
+  padding: clamp(20px, 5vw, 28px);
+  border: 1px solid #344757;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 0% 0%, #173245, transparent 70%), #0e1822;
+  box-shadow: 0 30px 90px rgb(0 0 0 / 40%);
+  font-size: 14px;
+  line-height: 1.55;
+  color: #b7cbd8;
+}
+.history-action h2 {
+  margin: 0 0 16px;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+}
+.history-action p {
+  overflow-wrap: anywhere;
+}
+.history-action [role="alert"] {
+  margin-top: 12px;
+  color: #ffc6ad;
+}
+.history-action input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 10px 12px;
+  border: 1px solid #384e60;
+  border-radius: 12px;
+  color: #eff8fc;
+  background: #0a1119;
+  font-size: 16px;
+}
+.history-action-buttons {
+  margin-top: 24px;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.history-action-buttons button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.save-title {
+  color: #062637;
+  background: #72d9f6;
+}
+.confirm-delete {
+  color: #411219;
+  background: #ffb5a9;
+}
+.history-item > svg:last-child {
+  color: #5d8199;
+}
+.history-panel button:disabled,
+.history-action button:disabled {
+  opacity: 0.55;
+}
+.history-row button:focus-visible {
+  outline-offset: -2px;
+}
+.history-action-buttons button:enabled:hover {
+  filter: brightness(1.12);
 }

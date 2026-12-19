@@ -1,7 +1,7 @@
-/** Local tab state; server conversation records will have a separate contract. */
+/** Only completed, server-confirmed turns have a durable sequence. */
 export type TurnState =
   | { status: 'sending' }
-  | { status: 'completed'; response: string; truncated?: boolean }
+  | { status: 'completed'; response: string; truncated?: boolean; sequence?: number }
   | { status: 'failed'; error: string }
   | { status: 'cancelled' };
 
@@ -12,17 +12,25 @@ export interface Conversation {
   title: string;
   draft: string;
   turns: Turn[];
+  /** Absent on a guest chat or before the first confirmed reply. */
+  saved?: 'unloaded' | { nextBefore: number | null };
 }
 
 export function createConversation(): Conversation {
   return { id: crypto.randomUUID(), title: 'New conversation', draft: '', turns: [] };
 }
 
+function openingTitle(content: string) {
+  const title = content.trim().replace(/[\s\p{Cc}]+/gu, ' ');
+  return Array.from(title).slice(0, 48).join('').trim() || 'New conversation';
+}
+
 export function appendTurn(conversation: Conversation, id: string, content: string): Conversation {
   return {
     ...conversation,
     draft: '',
-    title: conversation.turns.length === 0 ? content.slice(0, 48) : conversation.title,
+    title:
+      !conversation.saved && conversation.turns.length === 0 ? openingTitle(content) : conversation.title,
     turns: [...conversation.turns, { id, content, status: 'sending' }],
   };
 }

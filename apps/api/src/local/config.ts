@@ -19,7 +19,7 @@ export function isLoopbackUrl(value: string): boolean {
 }
 
 export function readLocalConfig(env: LocalEnv) {
-  const { allowedOrigins, supabase } = readConfig(env);
+  const { allowedOrigins, supabase, historyWriteKey } = readConfig(env);
   const apiKey = env.GEMINI_API_KEY?.trim() ?? '';
   const model = env.GEMINI_CHAT_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const available =
@@ -34,6 +34,7 @@ export function readLocalConfig(env: LocalEnv) {
     model: DEFAULT_GEMINI_MODEL,
     allowedOrigins: allowedOrigins.filter(isLoopbackUrl),
     supabase,
+    historyWriteKey,
   };
 }
 
