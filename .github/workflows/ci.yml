@@ -79,6 +79,8 @@ jobs:
       PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
       PAGES_ORIGIN: ${{ vars.PAGES_ORIGIN }}
       WORKER_ORIGIN: ${{ vars.WORKER_ORIGIN }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,7 +89,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Confirm both Cloudflare targets before publishing
+      - name: Validate public Auth settings and confirm both Cloudflare targets
         run: node scripts/check-demo.ts preflight
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -98,20 +100,24 @@ jobs:
         run: npm run build --workspace @adaptiveai/web
         env:
           VITE_API_BASE_URL: ${{ env.WORKER_ORIGIN }}
+          VITE_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ env.SUPABASE_PUBLISHABLE_KEY }}
       - name: Deploy the scripted Worker
         working-directory: apps/api
         run: >-
           ../../node_modules/.bin/wrangler deploy src/index.ts --name adaptiveai-api
           --var DEMO_ENABLED:true --var "ALLOWED_ORIGINS:$PAGES_ORIGIN"
+          --var "SUPABASE_URL:$SUPABASE_URL"
+          --var "SUPABASE_PUBLISHABLE_KEY:$SUPABASE_PUBLISHABLE_KEY"
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
-      - name: Check mock chat and browser access before publishing Pages
+      - name: Check mock chat, signed-out access and CORS before publishing Pages
         run: node scripts/check-demo.ts worker
       - name: Upload the static app to Pages
         run: node_modules/.bin/wrangler pages deploy apps/web/dist --project-name "$PAGES_PROJECT" --branch main
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-      - name: Check the published app and its Worker URL
+      - name: Check the published app and its public settings
         run: node scripts/check-demo.ts pages

@@ -174,7 +174,7 @@ test('a late response from a cancelled conversation cannot enter the new chat', 
   await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
   await sendMessage(page, 'Explain the architecture');
   await expect(assistantMessages(page)).toHaveCount(1);
-  await expect(assistantMessages(page)).toContainText('planned stack');
+  await expect(assistantMessages(page)).toContainText('AdaptiveAI has three main parts');
   await page.evaluate(async () => {
     (window as Window & { releaseDelayedDemo?: () => void }).releaseDelayedDemo?.();
     // Allow the released promise and React state updates to cross a paint.
@@ -182,7 +182,7 @@ test('a late response from a cancelled conversation cannot enter the new chat', 
   });
   await expect(assistantMessages(page)).toHaveCount(1);
   await expect(userMessages(page)).toContainText('Explain the architecture');
-  await expect(assistantMessages(page)).toContainText('planned stack');
+  await expect(assistantMessages(page)).toContainText('AdaptiveAI has three main parts');
   await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
   await page.getByRole('button', { name: 'Open conversation: Explain memory', exact: true }).click();
   await expect(assistantMessages(page)).toHaveCount(0);

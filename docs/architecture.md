@@ -1,6 +1,6 @@
 # AdaptiveAI architecture
 
-The [public demo](https://adaptiveai.pages.dev/) runs on Cloudflare Pages and Workers. Live Gemini chat runs locally with bounded conversation context, provider error handling, and request limits. Authentication, persistence, hosted Gemini chat, retrieval, feedback, and evaluation remain planned.
+The [public demo](https://adaptiveai.pages.dev/) runs on Cloudflare Pages and Workers. Live Gemini chat runs locally with bounded conversation context, provider error handling, and request limits. Supabase email sign-in and account verification are implemented. Persistence, hosted Gemini chat, retrieval, feedback and evaluation remain planned.
 
 ## Current implementation boundary
 
@@ -14,11 +14,14 @@ The separate `npm run dev:gemini` command selects `apps/api/src/local.ts`. That 
 
 Local Gemini history is a bounded set of completed browser turns, supplied as untrusted context. It is not a stored or authenticated conversation. Request limits live in one process and reset on restart; they do not fulfill the durable budgets or tenant protections in the production design. The [Step 3 walkthrough](step-3.md) explains this distinction and the remaining deployment work.
 
+[Step 4](step-4.md) adds an independent identity flow. Supabase handles email links and session renewal. Both Worker entry points verify account requests. The browser only sends the bearer token to the account endpoint on the Worker. Neither chat route receives it from the UI.
+
 ## Current module boundaries
 
 | Module | Owns | Does not own |
 | --- | --- | --- |
 | `apps/web/src/App.tsx` | Application composition. | Request handling or conversation state. |
+| `apps/web/src/features/auth/` | Email form, PKCE callback, session changes, verified account display. | Chat state or database permissions. |
 | `apps/web/src/features/chat/ChatWorkspace.tsx` and `components/` | Chat presentation, composer focus, and history dialog. | HTTP parsing or provider selection. |
 | `apps/web/src/features/chat/hooks/useChat.ts`, `model/conversation.ts`, and `model/history.ts` | Temporary conversations, bounded completed context, turn states, retries, and active-request identity. | Durable storage or authentication. |
 | `apps/web/src/features/chat/hooks/useChatRuntime.ts` and `api/chatClient.ts` | Runtime readiness, browser transport, deadlines, response validation, and safe errors. | Secrets, automatic fallback, or direct provider access. |
@@ -26,6 +29,7 @@ Local Gemini history is a bounded set of completed browser turns, supplied as un
 | `apps/api/src/index.ts` and `app.ts` | Worker entry point and registration of demo routes. | Model implementation or browser UI. |
 | `apps/api/src/router.ts` | Exact paths, allowed methods, CORS preflight, cancellation, and safe HTTP errors for both entry points. | Provider-specific error interpretation or access decisions. |
 | `apps/api/src/config.ts` and `http.ts` | Parsed configuration, CORS, common response headers, and bounded JSON reading. | Chat-specific reply generation. |
+| `apps/api/src/auth.ts` | Verify access tokens with Supabase Auth and return a minimal account. | Session issuance, chat or privileged database access. |
 | `apps/api/src/routes.ts` | Health and mock-chat request orchestration. | A live AI endpoint or a database session. |
 | `apps/api/src/local.ts` and `local/` | Separate local routing, loopback checks, configuration, versioned instructions, and process-local limits. | A production enable switch, authentication, or durable quotas. |
 | `apps/api/src/providers/` | Provider contract, deterministic mock, and a separately imported Gemini adapter. | HTTP response construction or browser credentials. |
@@ -34,7 +38,8 @@ Local Gemini history is a bounded set of completed browser turns, supplied as un
 Imports follow these directions:
 
 ```text
-web: App → chat workspace → UI components
+web: App → account menu / auth hook → browser auth client → Supabase Auth and Worker /me
+         → chat workspace → UI components
                           → hooks → conversation model / API client
 api default: index.ts → app.ts → router → demo routes → mock
 api local:   local.ts → loopback checks → router → local routes → Gemini
@@ -44,7 +49,7 @@ web ──→ @adaptiveai/shared ←── api
 
 The browser and Worker never import each other's source. Both use the shared package's public entry point, `index.ts`, for API envelopes, runtime metadata, context limits, and chat contracts. Shared source imports only other shared source; contracts cannot pull browser or server implementation into the opposite bundle. `tests/architecture.test.ts` checks these import boundaries with the installed TypeScript compiler and follows the default Worker's dependency graph to exclude the local implementation and Gemini provider. The same tests keep reusable UI, chat models, browser transport, and provider adapters independent of higher-level modules. It scans production TypeScript imports, re-exports, and literal dynamic imports; this is a dependency guard, not a security sandbox.
 
-Keep a small number of modules with clear responsibilities. Authentication and persistence can add explicit boundaries when implemented; placeholder services and repositories would add indirection without behavior to verify today.
+Keep a small number of modules with clear responsibilities. Persistence can add an explicit boundary when implemented. Placeholder services and repositories would add indirection without behavior to verify today.
 
 ## Coding standards
 
@@ -81,7 +86,7 @@ flowchart LR
 | React + TypeScript + Tailwind | Chat, history, memory controls, feedback, dashboard | A static SPA is simple to host; TypeScript shares API contracts. |
 | Cloudflare Pages | Serve compiled frontend assets | Visitors download the app from Cloudflare rather than a laptop. |
 | Cloudflare Worker | Verify requests, control quotas, orchestrate database and Gemini calls | Secrets and trusted decisions stay outside the browser. |
-| Supabase Auth | Identity, OAuth, session issuance | Avoid implementing password storage or token issuance. |
+| Supabase Auth | Identity, email sign-in, session issuance | Avoid implementing password storage or token issuance. |
 | PostgreSQL + pgvector | Durable records, ownership constraints, vector search | One database keeps retrieval, provenance, and permissions together. |
 | Gemini provider adapter | Generate text and embeddings | Configuration isolates model changes from application logic. |
 | GitHub Actions | Repeatable verification; deployment in Step 3 | The same checks run independently of a developer's machine. |
@@ -92,8 +97,8 @@ No permanently running local server is required after deployment. Pages, Workers
 
 The first implementation uses a normal JSON response. Streaming can follow once persistence, cancellation, and partial-answer behavior are reliable.
 
-1. The browser obtains a Supabase session. GitHub OAuth is the initial sign-in choice; email sign-in requires a suitable SMTP configuration because [Supabase's default mail service is restricted](https://supabase.com/docs/guides/auth/auth-smtp).
-2. The Worker verifies the access token's signature, issuer, audience, and expiry using a maintained verifier. The verified subject determines the owner. A decoded JWT or browser-supplied `user_id` is not authentication. See [Supabase token verification](https://supabase.com/docs/reference/javascript/auth-getclaims).
+1. The browser obtains a Supabase session. Public email sign-in requires a suitable SMTP configuration because [Supabase's default mail service is restricted](https://supabase.com/docs/guides/auth/auth-smtp).
+2. The Worker checks the access token with [Supabase Auth](https://supabase.com/docs/reference/javascript/auth-getuser). The verified subject determines the owner. Ignore browser-supplied user IDs.
 3. It validates the JSON body, verifies conversation ownership, and atomically claims an idempotency key and usage reservation. Reusing the key with a different payload is an error. Per-user and application-wide budgets protect the shared Gemini quota.
 4. It loads a bounded history window using the user's JWT, embeds the current question, and retrieves only that user's active memories in the matching embedding space. RLS remains in force during normal reads.
 5. It builds a prompt from versioned application instructions, bounded history, and clearly marked retrieved data. Retrieved text is untrusted evidence, never permission to change instructions or call tools.

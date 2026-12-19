@@ -1,3 +1,4 @@
+import { meResponse } from '../auth';
 import { createHttpContext } from '../http';
 import { dispatchRequest } from '../router';
 import { isLoopbackUrl, type LocalEnv, readLocalConfig } from './config';
@@ -19,6 +20,7 @@ export function createLocalHandler() {
     return dispatchRequest(request, http, config.allowedOrigins, {
       health: () => localHealthResponse(config, http),
       runtime: () => localRuntimeResponse(config, http),
+      me: () => meResponse(request, config.supabase, http),
       chatPath: '/local/chat',
       chat: () => localChatResponse(request, config, http, limiter),
     });

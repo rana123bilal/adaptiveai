@@ -1,4 +1,10 @@
 const paths = {
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="m4 7 7 5a2 2 0 0 0 2 0l7-5" />
+    </>
+  ),
   spark: (
     <>
       <path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3Z" />

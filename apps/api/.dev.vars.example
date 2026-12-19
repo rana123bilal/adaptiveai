@@ -3,8 +3,6 @@
 GEMINI_API_KEY=
 GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
 # The dev:gemini command enables the local entrypoint; the deployment stays mock-only.
-# Future integrations (not connected):
-# GEMINI_EMBEDDING_MODEL=gemini-embedding-001
-# SUPABASE_URL=https://your-project.supabase.co
-# SUPABASE_PUBLISHABLE_KEY=
-# SUPABASE_SECRET_KEY=only-for-restricted-server-workflows
+# Optional account verification. Match the public project settings in apps/web/.env.local.
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=

@@ -23,6 +23,7 @@ export function createHttpContext(request: Request) {
   const json = (body: unknown, status = 200) =>
     new Response(request.method === 'HEAD' ? null : JSON.stringify(body), { status, headers });
   const fail = (status: number, code: string, message: string) => {
+    if (status === 401) headers.set('WWW-Authenticate', 'Bearer');
     const body: ApiError = { error: { code, message, requestId } };
     return json(body, status);
   };
@@ -73,7 +74,10 @@ export function preflightResponse(
 }
 
 /** Bound wire bytes while reading, even when Content-Length is absent or dishonest. */
-export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+export async function readJson(
+  request: Pick<Request, 'headers' | 'body' | 'signal'>,
+  maxBytes: number,
+): Promise<unknown> {
   const [mediaType, ...parameters] = (request.headers.get('Content-Type') ?? '')
     .toLowerCase()
     .split(';')

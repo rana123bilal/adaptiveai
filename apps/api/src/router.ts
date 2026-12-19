@@ -4,6 +4,7 @@ import { checkOrigin, type HttpContext, preflightResponse, RequestError } from '
 interface ApiRoutes {
   health(): Response;
   runtime(): Response;
+  me(): Promise<Response>;
   chatPath: `/${string}`;
   chat(): Promise<Response>;
 }
@@ -17,6 +18,8 @@ function matchRoute(path: string, routes: ApiRoutes) {
       return { ...readOnly, handle: routes.health };
     case `${API_PREFIX}/runtime`:
       return { ...readOnly, handle: routes.runtime };
+    case `${API_PREFIX}/me`:
+      return { methods: ['GET'], allowedHeaders: ['authorization'], handle: routes.me };
     case `${API_PREFIX}${routes.chatPath}`:
       return { ...jsonPost, handle: routes.chat };
     default:

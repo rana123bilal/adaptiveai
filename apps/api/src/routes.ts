@@ -19,13 +19,13 @@ export function runtimeResponse(config: AppConfig, http: HttpContext): Response 
   return http.json(body);
 }
 
-export function healthResponse(http: HttpContext): Response {
+export function healthResponse(config: AppConfig, http: HttpContext): Response {
   const body: HealthResponse = {
     service: 'adaptiveai-api',
     status: 'ok',
     stage: 'chat-shell',
     mode: 'mock',
-    dependencies: { gemini: 'not-configured', supabase: 'not-configured' },
+    dependencies: { gemini: 'not-configured', supabase: config.supabase ? 'configured' : 'not-configured' },
   };
   return http.json(body);
 }

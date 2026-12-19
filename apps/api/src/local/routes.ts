@@ -8,7 +8,7 @@ import {
 import { type HttpContext, RequestError, readJson } from '../http';
 import { GeminiChatProvider, GeminiProviderError } from '../providers/gemini';
 import type { LocalConfig } from './config';
-import { LOCAL_SYSTEM_INSTRUCTIONS_V1 } from './instructions';
+import { LOCAL_SYSTEM_INSTRUCTIONS_V2 } from './instructions';
 import type { LocalRequestLimiter } from './limits';
 
 export function localRuntimeResponse(config: LocalConfig, http: HttpContext): Response {
@@ -22,7 +22,10 @@ export function localHealthResponse(config: LocalConfig, http: HttpContext): Res
     status: 'ok',
     stage: 'local-gemini',
     mode: 'gemini',
-    dependencies: { gemini: config.available ? 'configured' : 'not-configured', supabase: 'not-configured' },
+    dependencies: {
+      gemini: config.available ? 'configured' : 'not-configured',
+      supabase: config.supabase ? 'configured' : 'not-configured',
+    },
   };
   return http.json(body);
 }
@@ -43,7 +46,7 @@ export async function localChatResponse(
       content: input.data.content,
       history: input.data.history,
       signal: request.signal,
-      instructions: LOCAL_SYSTEM_INSTRUCTIONS_V1,
+      instructions: LOCAL_SYSTEM_INSTRUCTIONS_V2,
     });
     const body: GeminiChatResponse = {
       requestId: http.requestId,
