@@ -11,6 +11,24 @@ const starters: { icon: IconName; title: string; prompt: string }[] = [
   { icon: 'chart', title: 'Evaluation', prompt: 'How will we evaluate improvement?' },
 ];
 
+const liveStarters: typeof starters = [
+  {
+    icon: 'code',
+    title: 'Explain code',
+    prompt: 'Show me a short JavaScript example of a closure and explain how it works.',
+  },
+  {
+    icon: 'chart',
+    title: 'Plan a feature',
+    prompt: 'Plan a lightweight feedback feature for an AI chat app. Include one metric to track.',
+  },
+  {
+    icon: 'spark',
+    title: 'Brainstorm',
+    prompt: 'Suggest three creative weekend projects that combine design and machine learning.',
+  },
+];
+
 interface ChatComposerProps {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   conversationId: string;
@@ -40,6 +58,7 @@ export function ChatComposer({
   onSend,
   onStop,
 }: ChatComposerProps) {
+  const live = connection.status === 'ready' && connection.runtime.mode === 'workers-ai' && !signedIn;
   const canSend = !unconfirmed && connection.status === 'ready' && connection.runtime.available;
   // biome-ignore lint/correctness/useExhaustiveDependencies: Re-measure the mounted textarea after edits and conversation switches.
   useEffect(() => {
@@ -109,7 +128,7 @@ export function ChatComposer({
 
       {showStarters && (
         <section className="starter-grid" aria-label="Conversation starters">
-          {starters.map((item, index) => (
+          {(live ? liveStarters : starters).map((item, index) => (
             <button
               type="button"
               className="starter-card"

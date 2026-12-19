@@ -1,11 +1,29 @@
-import type { ChatRuntimeResponse } from '@adaptiveai/shared';
+import { type ChatRuntimeResponse, WORKERS_AI_MODEL } from '@adaptiveai/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestChatRuntime } from '../api/chatClient';
 
-export type ChatConnection =
-  { status: 'loading' } | { status: 'ready'; runtime: ChatRuntimeResponse } | { status: 'error' };
+type HostedRuntime = NonNullable<ChatRuntimeResponse['account']>;
+export type ChatRuntime = {
+  mode: ChatRuntimeResponse['mode'] | HostedRuntime['mode'];
+  available: boolean;
+  model: string;
+  hosted: boolean;
+  reason?: HostedRuntime['reason'];
+  trial?: boolean;
+};
 
-export function useChatRuntime() {
+export const liveTrial: ChatRuntime = {
+  mode: 'workers-ai',
+  model: WORKERS_AI_MODEL,
+  available: true,
+  hosted: false,
+  trial: true,
+};
+
+export type ChatConnection =
+  { status: 'loading' } | { status: 'ready'; runtime: ChatRuntime } | { status: 'error' };
+
+export function useChatRuntime(signedIn: boolean) {
   const [connection, setConnection] = useState<ChatConnection>({ status: 'loading' });
   const pending = useRef<AbortController | null>(null);
 
@@ -16,12 +34,22 @@ export function useChatRuntime() {
     setConnection({ status: 'loading' });
     void requestChatRuntime(controller.signal)
       .then((runtime) => {
-        if (!controller.signal.aborted) setConnection({ status: 'ready', runtime });
+        if (controller.signal.aborted) return;
+        // A hosted account has its own readiness. Never substitute the guest demo when it is unavailable.
+        const account = signedIn ? runtime.account : undefined;
+        setConnection({
+          status: 'ready',
+          runtime: {
+            ...(account ?? runtime),
+            hosted: Boolean(account),
+            trial: !signedIn && runtime.trial === true,
+          },
+        });
       })
       .catch(() => {
         if (!controller.signal.aborted) setConnection({ status: 'error' });
       });
-  }, []);
+  }, [signedIn]);
 
   useEffect(() => {
     retryConnection();

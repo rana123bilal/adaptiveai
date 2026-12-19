@@ -1,12 +1,10 @@
 # Step 3 — Local Gemini chat and a public demo
 
-The [public demo](https://adaptiveai.pages.dev/) serves scripted answers from Cloudflare while the local Worker can generate live Gemini responses. Both use the same chat interface. The server selects the mode. [Step 4](step-4.md) adds email authentication and [private history](history.md).
+The [public demo](https://adaptiveai.pages.dev/) now offers a [live visitor trial](hosted-chat.md). This walkthrough describes the earlier local Gemini integration. [Step 4](step-4.md) adds email authentication and [private history](history.md).
 
-The default `npm run dev` command still starts the deterministic mock. `npm run dev:gemini` selects a separate loopback-only Worker entry point. Normal builds and deployment continue to use the default entry, whose dependency graph excludes the local handler and Gemini implementation. A browser cannot select a live provider by changing a request field.
+## Why separate entry points
 
-## Why two entry points
-
-The local adapter needs a provider key, but the project does not yet have verified user identity, durable request budgets, or an authenticated conversation database. Publishing an unauthenticated live model proxy would expose the shared account quota. Separating the entry points lets us learn and test provider integration while keeping that unfinished production path absent from the deployed bundle.
+`npm run dev` is a deterministic development server. `npm run dev:gemini` selects a separate loopback-only Worker. The production entry `src/hosted.ts` controls access to the two live providers and enforces the database budgets.
 
 ```text
 npm run dev
@@ -82,15 +80,13 @@ Passing these tests validates the application's behavior around a provider; it d
 
 ## Public release checks
 
-The [dashboard deployment](setup.md#publishing-the-scripted-demo) serves the frontend on Pages and the default API on Workers. The first release passed these checks in Chrome.
+The [dashboard deployment](setup.md#publishing-hosted-chat) serves the frontend on Pages and the default API on Workers. The first release passed these checks in Chrome.
 
 - The public health endpoint reported `ok` and runtime discovery reported `mock` with `available: true`.
 - A request to the local Gemini route on the public Worker returned `NOT_FOUND`.
 - **Memory** returned a scripted reply. Refreshing cleared the conversation.
 - **Architecture** returned a scripted reply in a fresh Incognito window without a Cloudflare login.
 
-## What remains for public Gemini chat
+## Current hosted release
 
-Hosted Gemini chat still needs verified identity, ownership checks, durable idempotency, shared budgets, and Supabase configuration.
-
-Google requires Paid Services for Gemini API clients made available to users in the EEA, Switzerland, or UK. Resolve the intended audience and account eligibility before exposing a live endpoint. [Gemini terms](https://ai.google.dev/gemini-api/terms).
+See [provider eligibility, consent and quotas](hosted-chat.md) and [deployment instructions](setup.md#publishing-hosted-chat).

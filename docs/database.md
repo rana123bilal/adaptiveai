@@ -18,9 +18,13 @@ Preparing a turn reads the conversation version and recent context. Appending ch
 
 Run `npm run check` to exercise the migration against disposable PostgreSQL databases, including two-account isolation, stale writes and retry recovery. See [the API contract](api.md#conversation-history) for pagination and errors.
 
+## Implemented inference budgets
+
+The [account budget](../supabase/migrations/20261219010000_gemini_budget.sql) tracks signed-in attempts against Pacific days. The [visitor budget](../supabase/migrations/20261219020000_workers_ai.sql) tracks temporary daily network tags against UTC days. Both serialize reservations with a locked project row. Neither function stores prompts. See [retention and reset rules](hosted-chat.md).
+
 ## Planned extensions
 
-The remaining sections describe proposals for future migrations, including additional message states, durable usage reservations, feedback, vector search and evaluation. The migration linked above is authoritative for the current schema.
+The remaining sections describe proposals for future migrations, including additional message states, token-level usage accounting, feedback, vector search and evaluation. The migration linked above is authoritative for the current schema.
 
 ### Conventions and invariants
 

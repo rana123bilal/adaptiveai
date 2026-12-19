@@ -1,4 +1,4 @@
-import { meResponse } from './auth';
+import { requireUser } from './auth';
 import { type Env, readConfig } from './config';
 import { conversationsResponse } from './conversations';
 import { createHttpContext } from './http';
@@ -12,9 +12,16 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   return dispatchRequest(request, http, config.allowedOrigins, {
     health: () => healthResponse(config, http),
     runtime: () => runtimeResponse(config, http),
-    me: () => meResponse(request, config.supabase, http),
-    conversations: (id) =>
-      conversationsResponse(request, config, http, config.demoEnabled ? generateMockReply : undefined, id),
+    account: () => requireUser(request, config.supabase),
+    conversations: (account, id) =>
+      conversationsResponse(
+        request,
+        account,
+        config.historyWriteKey,
+        http,
+        () => (config.demoEnabled ? generateMockReply : undefined),
+        id,
+      ),
     chatPath: '/demo/chat',
     chat: () => demoChatResponse(request, config, http),
   });

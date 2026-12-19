@@ -4,14 +4,14 @@ Supabase Auth handles identity. The browser requests a one-time email link, and 
 
 ## Follow one sign-in
 
-1. Open **Sign in**, enter your email and select **Send sign-in link**. The browser uses [signInWithOtp](https://supabase.com/docs/reference/javascript/auth-signinwithotp). A first request can create an account. The default email contains a link.
+1. The existing owner opens **Sign in**, enters their email and selects **Send sign-in link**. The app calls [signInWithOtp](https://supabase.com/docs/reference/javascript/auth-signinwithotp) with `shouldCreateUser: false`. Visitors use [Live AI](hosted-chat.md) without an account.
 2. Open that link in the **same browser profile** that requested it. Another tab is fine. Supabase verifies the link and redirects to `/auth/callback`. The app clears the return URL and exchanges its one-time code with the browser's locally stored verifier. This is the [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow). A copied code alone cannot complete it in another browser.
 3. The SDK manages session storage and renewal. The app asks the Worker for [GET /api/v1/me](api.md#account-verification) with the access token. The Worker checks it against the configured project's Auth service. Only the verified ID and email reach the account menu.
 4. The app restores and rechecks the session on reload. It preserves the chat during a successful token refresh for the same account. Changing users or signing out clears the local workspace, drafts and pending requests. Committed conversations stay in PostgreSQL. **Sign out** ends this browser's session, including other tabs sharing its storage. Other devices keep their own sessions.
 
 ## Configure a hosted Supabase project
 
-- Under **Authentication → Sign In / Providers**, enable email, new registrations and email confirmation. Keep the default confirmation and magic-link templates with `{{ .ConfirmationURL }}`.
+- Under **Authentication → Sign In / Providers**, enable email and email confirmation. Provision one verified owner before closing new registrations. Leave anonymous sign-ins disabled. The hosted Worker also enforces the owner UUID.
 - Under **URL Configuration**, set the Site URL to the production Pages origin. Allow the exact return URLs below, replacing the example production domain for your deployment. Avoid wildcard preview URLs.
 - Under **Project Settings → API Keys**, find the publishable key. Use the same project URL and publishable key in both workspaces. No secret key, service role, database password or OAuth client is needed.
 - The [built-in mail service](https://supabase.com/docs/guides/auth/auth-smtp) delivers only to project team members and has a low sending limit. Use a team address for development. Configure custom SMTP and verify delivery to a non-team test account before opening registration to visitors. Keep SMTP credentials in Supabase.
@@ -34,7 +34,7 @@ SUPABASE_URL=https://yourproject.supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_yourkey
 ```
 
-Run `npm run dev` for scripted chat or `npm run dev:gemini` with a local Gemini key. With no Supabase settings, guest chat still works and the sign-in button stays hidden. See [deployment settings](setup.md#publishing-the-scripted-demo) for Pages and Workers.
+Run `npm run dev` for scripted chat or `npm run dev:gemini` with a local Gemini key. With no Supabase settings, guest chat still works and the sign-in button stays hidden. See [deployment settings](setup.md#publishing-hosted-chat) for Pages and Workers.
 
 ## Verify the boundary
 

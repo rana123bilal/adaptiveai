@@ -64,7 +64,13 @@ export function createHistoryClient(request: ChatTransport): HistoryClient {
     },
     async send(id, input, signal) {
       const { clientRequestId, content, create } = input;
-      const body = await call('POST', `${path(id)}/messages`, signal, { clientRequestId, content, create });
+      const body = await call('POST', `${path(id)}/messages`, signal, {
+        clientRequestId,
+        content,
+        create,
+        ...(input.acceptGemini === true && { acceptGemini: true }),
+        ...(input.acceptWorkersAI === true && { acceptWorkersAI: true }),
+      });
       if (!isSavedTurn(body) || body.id !== clientRequestId || body.content !== content)
         throw invalidResponse();
       return body;

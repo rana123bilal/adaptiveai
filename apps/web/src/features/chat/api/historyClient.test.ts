@@ -70,3 +70,23 @@ it('never exposes storage diagnostics and will not assume a failed delete succee
   });
   await expect(api.remove(id, signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
 });
+
+it.each([
+  ['GEMINI_CONSENT_REQUIRED', 'Review the Gemini disclosure'],
+  ['REGION_UNAVAILABLE', 'unavailable in your region'],
+  ['USER_DAILY_LIMIT', 'daily limit of 5 Gemini sends'],
+  ['PROJECT_DAILY_LIMIT', 'app has reached its daily Gemini limit'],
+  ['PROJECT_BUSY', 'busy with other requests'],
+  ['GENERATION_ALREADY_ATTEMPTED', 'Failed attempts count'],
+  ['EMAIL_UNVERIFIED', 'Verify your email address'],
+  ['QUOTA_UNAVAILABLE', 'couldn’t check the Gemini usage limit'],
+])('explains %s without disclosing upstream diagnostics', async (code, guidance) => {
+  const request = vi
+    .fn()
+    .mockResolvedValue(Response.json({ error: { code, message: 'private detail' } }, { status: 403 }));
+  const api = createHistoryClient(request);
+  const response = api.send(id, { ...input, acceptGemini: true }, signal);
+  await expect(response).rejects.toMatchObject({ code, message: expect.stringContaining(guidance) });
+  await expect(response).rejects.toMatchObject({ message: expect.not.stringContaining('private detail') });
+  expect(JSON.parse(request.mock.calls[0]?.[1].body)).toEqual({ ...input, acceptGemini: true });
+});

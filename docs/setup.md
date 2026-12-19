@@ -1,6 +1,6 @@
 # Local setup and deployment preparation
 
-The [public scripted demo](https://adaptiveai.pages.dev/) runs on Cloudflare. Local mock chat runs without credentials. Local Gemini chat needs a server-only key. The repository does not provision cloud accounts or a database.
+The [live portfolio demo](https://adaptiveai.pages.dev/) runs on Cloudflare. Local mock chat runs without credentials. Local Gemini chat needs a server-only key. The repository does not provision cloud accounts or a database.
 
 ## Prerequisites and commands
 
@@ -64,12 +64,13 @@ Nothing needs to be copied for mock mode. The checked-in Wrangler configuration 
 | `GEMINI_CHAT_MODEL` | Worker configuration | No | Local adapter allowlists `gemini-3.5-flash-lite`; inspect project access/quota before use. |
 | `GEMINI_EMBEDDING_MODEL` | Worker configuration | No | Proposed text model `gemini-embedding-001`; recheck availability at integration. |
 | `HISTORY_WRITE_KEY` | Local Worker vars or Cloudflare Worker secret | Yes | Restrict generation and commits to the configured Worker. Only its digest goes in SQL. |
-| `GEMINI_API_KEY` | Local `apps/api/.dev.vars`; Worker secret for a future authenticated deployment | Yes | Server-only provider access; absent from runtime responses and web builds. |
+| `GEMINI_API_KEY` | Local `apps/api/.dev.vars`; hosted Worker secret | Yes | Server-only provider access; absent from runtime responses and web builds. |
+| `GEMINI_OWNER_ID` | Hosted Worker secret | Yes | Restrict account access to the existing owner. |
 | `SUPABASE_SECRET_KEY` | Worker secret; restricted workflows only | Yes | Server-side access bypassing RLS; never a normal user client or browser variable. |
 
 `VITE_*` values are compiled into public JavaScript. Changing them requires rebuilding the frontend. Supabase publishable keys are designed for client exposure; secret/service-role keys are not. New secret keys and legacy `service_role` keys need equivalent care; confirm the project's key format during integration. See [Supabase API keys](https://supabase.com/docs/guides/api/api-keys).
 
-In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. Git ignores it. Vite restricts file serving to the web workspace and shared sources, keeping the Worker directory outside the frontend file boundary. The browser test checks this restriction using the blank template. Use Cloudflare Worker secrets for a future authenticated deployment.
+In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. Git ignores it. Vite restricts file serving to the web workspace and shared sources, keeping the Worker directory outside the frontend file boundary. The browser test checks this restriction using the blank template. Use Cloudflare Worker secrets for hosted chat.
 
 The local configuration validator checks the flag, allowlisted model, and presence of a nonempty key. It sends no validation request to Google. Health and runtime discovery only check application state. Verify provider access with a short, synthetic conversation.
 
@@ -96,25 +97,32 @@ Hosting constraints checked 2026-11-16; Gemini model, pricing, quota rules, and 
 
 Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing), [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite), [Gemini rate limits](https://aistudio.google.com/docs/rate-limits), [Gemini terms](https://ai.google.dev/gemini-api/terms).
 
-Before enabling public Gemini chat, resolve the intended audience and account eligibility under the provider's terms. The current public deployment serves labeled scripted replies and has no Gemini credentials.
+## Publishing hosted chat
 
-Google's unpaid-service data-use terms and regional exceptions also affect what may be sent to the provider. Tenant isolation in our database does not mean prompts stay inside our database. The app must explain that chosen conversation context and memory are sent to the AI provider. Use synthetic, non-sensitive content in the portfolio demo and settle the actual deployed account's data handling before collecting real personal memory.
+The [hosted chat guide](hosted-chat.md) explains what the trial sends to Cloudflare and how account routing works. The local development entries use different providers. Never deploy `src/local.ts`.
 
-## Publishing the scripted demo
+### Prepare the target once
 
-The first release used the Cloudflare dashboard. The guest demo works without credentials. Email sign-in requires public Supabase configuration on both deployments. Apply the [history migration](history.md) and provision `HISTORY_WRITE_KEY` as a Worker secret before publishing the account workspace through either release path. Use only the compiled public files for each service.
+1. Configure [email authentication](step-4.md), ensure a verified owner exists, disable new registrations and keep the exact Pages callback URL. Install [private history](history.md) first.
+2. Apply the [account budget](../supabase/migrations/20261219010000_gemini_budget.sql) followed by the [Workers AI migration](../supabase/migrations/20261219020000_workers_ai.sql). Apply each in a transaction and reload the PostgREST schema after committing. Only expose the public application schema. Keep `private`, `visitor_internal` and `history_internal` unexposed.
+3. Review [the hosted configuration](../apps/api/wrangler.hosted.jsonc). It declares the Cloudflare AI binding and a country list for Gemini. Verify the configured Pages origin and account plan. Keep the Worker on the free plan.
+4. Provision the Worker [secrets](https://developers.cloudflare.com/workers/configuration/secrets/) in Cloudflare. Use the same `HISTORY_WRITE_KEY` as the installed verifier. Set `GEMINI_API_KEY` and `GEMINI_OWNER_ID` using the single verified Supabase owner UUID. Never prefix these with `VITE_`. Later releases reuse existing secrets.
+5. Run `npm ci`, `npm run check` and `npm run test:e2e`. The builds include both the scripted and hosted Workers. Browser tests simulate the live providers.
 
-### Dashboard release
+### Release from a signed-in terminal
 
-1. Run `npm run check` and `npm run test:e2e` from the repository root.
-2. Set the Worker text variables `DEMO_ENABLED=true` and `ALLOWED_ORIGINS=https://adaptiveai.pages.dev` on `adaptiveai-api`. For account verification, also set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` and confirm their `VITE_` counterparts are in the web build environment. In its code editor, deploy the contents of `apps/api/dist/index.js` from the default Worker build. Exclude source maps, the local entry, and all configuration files.
-3. Check that the [public runtime](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) reports `mock` and `available: true`. Build the web workspace for the public Worker with the command below.
+Set the five public environment variables from the table below. Run the following in the repository root with the approved Worker and Pages project selected. For the first release, register the Worker and its secrets before publishing. For upgrades that change the runtime format, publish a backwards-compatible frontend first.
 
 ```sh
-VITE_API_BASE_URL=https://adaptiveai-api.rana123bilal.workers.dev npm run build --workspace @adaptiveai/web
+VITE_API_BASE_URL="$WORKER_ORIGIN" VITE_SUPABASE_URL="$SUPABASE_URL" \
+  VITE_SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" npm run build --workspace @adaptiveai/web
+npx wrangler deploy --config apps/api/wrangler.hosted.jsonc \
+  --var "ALLOWED_ORIGINS:$PAGES_ORIGIN" --var "SUPABASE_URL:$SUPABASE_URL" \
+  --var "SUPABASE_PUBLISHABLE_KEY:$SUPABASE_PUBLISHABLE_KEY"
+node scripts/check-demo.ts worker
+npx wrangler pages deploy apps/web/dist --project-name "$PAGES_PROJECT" --branch main
+node scripts/check-demo.ts pages
 ```
-
-4. Upload only `apps/web/dist` to the `adaptiveai` Pages project. Verify the [production URL](https://adaptiveai.pages.dev/) in a signed-out window. The chat should show **Demo replies** and the **Architecture** starter should return a scripted response. For an auth release, verify `/api/v1/me` returns 401 without a session and check the [email round trip](step-4.md#verify-the-boundary).
 
 ### Optional GitHub Actions release
 
@@ -137,10 +145,6 @@ Publishing requires both jobs to pass, a configured production environment, and 
 | `CLOUDFLARE_WORKERS_API_TOKEN` | Secret | Account-level Workers Scripts Edit |
 | `CLOUDFLARE_PAGES_API_TOKEN` | Secret | Account-level Cloudflare Pages Edit |
 
-In **Actions → CI → Run workflow**, select `main` and enable **Publish the scripted demo to Cloudflare after verification**. The job checks both deployment targets against Cloudflare before publishing. The web build embeds the Worker origin and the public Supabase settings. Its production content security policy limits connections to these origins and the app itself. Wrangler deploys the default `src/index.ts` with demo mode enabled and CORS restricted to the configured Pages origin.
+In **Actions → CI → Run workflow**, select `main` and enable **Publish the owner-only Gemini Worker and guest demo after verification**. The manual release uses existing Cloudflare secrets. A pull request never deploys the site.
 
-The [deployment checks](../scripts/check-demo.ts) verify the runtime, signed-out access to `/me`, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build, API address and public Supabase configuration. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
-
-## Future hosted Gemini chat
-
-Use an authenticated Worker route and Worker secrets. Keep `src/local.ts` on loopback. Apply reviewed, backward-compatible database migrations before publishing dependent code. Verify unauthorized requests fail and test a small authenticated request against the shared budget.
+[Release checks](../scripts/check-demo.ts) verify the runtime, trial validation, signed-out access, CORS, scripted chat, deployment assets and public settings. These checks do not consume model quota. After publishing, open a fresh visitor session and send one synthetic prompt to test the live binding. Record the active versions before deploying so each service can be rolled back separately.

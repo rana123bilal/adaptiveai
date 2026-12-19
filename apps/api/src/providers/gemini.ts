@@ -7,13 +7,13 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const failures = {
   PROVIDER_RATE_LIMITED: [429, 'Gemini has reached its request limit. Try again later.'],
-  PROVIDER_AUTH_ERROR: [503, 'Gemini could not authenticate this local configuration.'],
+  PROVIDER_AUTH_ERROR: [503, 'Gemini could not authenticate this configuration.'],
   PROVIDER_UNAVAILABLE: [503, 'Gemini is temporarily unavailable. Please try again later.'],
   PROVIDER_TIMEOUT: [504, 'Gemini took too long to respond.'],
   PROVIDER_BLOCKED: [422, 'Gemini could not answer this request. Try rephrasing it.'],
   PROVIDER_EMPTY: [502, 'Gemini returned no answer. Please try again.'],
   PROVIDER_INVALID_RESPONSE: [502, 'Gemini returned an unsupported response.'],
-  PROVIDER_RESPONSE_TOO_LARGE: [502, 'Gemini returned a response beyond the local size limit.'],
+  PROVIDER_RESPONSE_TOO_LARGE: [502, 'Gemini returned a response beyond the response size limit.'],
 } as const;
 
 export class GeminiProviderError extends Error {
@@ -29,7 +29,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Local adapter only. Production's entrypoint must never import this module. */
+/** Shared by explicit Gemini entry points. The default Worker never imports this adapter. */
 export class GeminiChatProvider implements ChatProvider {
   readonly model: string;
 

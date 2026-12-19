@@ -1,13 +1,15 @@
 import { API_PREFIX, isUuid } from '@adaptiveai/shared';
+import { meResponse, type VerifiedAccount } from './auth';
 import { checkOrigin, type HttpContext, preflightResponse, RequestError } from './http';
 
 interface ApiRoutes {
   health(): Response;
   runtime(): Response;
-  me(): Promise<Response>;
-  conversations(id?: string): Promise<Response>;
+  account(): Promise<VerifiedAccount>;
+  conversations(account: VerifiedAccount, id?: string): Promise<Response>;
   chatPath: `/${string}`;
   chat(): Promise<Response>;
+  trial?(): Promise<Response>;
 }
 
 const conversationPath = `${API_PREFIX}/conversations`;
@@ -15,16 +17,18 @@ const authorizedGet = { methods: ['GET'], allowedHeaders: ['authorization'] };
 const readOnly = { methods: ['GET', 'HEAD'], allowedHeaders: [] };
 const jsonPost = { methods: ['POST'], allowedHeaders: ['content-type'] };
 
-function matchRoute(path: string, routes: ApiRoutes) {
+function matchRoute(path: string, routes: ApiRoutes, http: HttpContext) {
   switch (path) {
     case `${API_PREFIX}/health`:
       return { ...readOnly, handle: routes.health };
     case `${API_PREFIX}/runtime`:
       return { ...readOnly, handle: routes.runtime };
     case `${API_PREFIX}/me`:
-      return { ...authorizedGet, handle: routes.me };
+      return { ...authorizedGet, handle: async () => meResponse(await routes.account(), http) };
     case conversationPath:
-      return { ...authorizedGet, handle: () => routes.conversations() };
+      return { ...authorizedGet, handle: async () => routes.conversations(await routes.account()) };
+    case `${API_PREFIX}/trial/chat`:
+      return routes.trial ? { ...jsonPost, handle: routes.trial } : undefined;
     case `${API_PREFIX}${routes.chatPath}`:
       return { ...jsonPost, handle: routes.chat };
   }
@@ -34,7 +38,7 @@ function matchRoute(path: string, routes: ApiRoutes) {
   return {
     methods: resource === 'messages' ? ['GET', 'POST'] : ['PATCH', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type'],
-    handle: () => routes.conversations(id.toLowerCase()),
+    handle: async () => routes.conversations(await routes.account(), id.toLowerCase()),
   };
 }
 
@@ -48,7 +52,7 @@ export async function dispatchRequest(
   const deniedOrigin = checkOrigin(request, allowedOrigins, http);
   if (deniedOrigin) return deniedOrigin;
 
-  const route = matchRoute(new URL(request.url).pathname, routes);
+  const route = matchRoute(new URL(request.url).pathname, routes, http);
   if (!route) return http.fail(404, 'NOT_FOUND', 'This endpoint is not available.');
   if (request.method === 'OPTIONS') {
     return preflightResponse(request, http, route.methods, route.allowedHeaders);

@@ -8,7 +8,7 @@ export function requestSignInLink(auth: SupabaseClient['auth'], email: string) {
   if (!globalThis.crypto?.subtle) throw new Error('Secure sign-in is unavailable.');
   return auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: `${window.location.origin}${callbackPath}` },
+    options: { emailRedirectTo: `${window.location.origin}${callbackPath}`, shouldCreateUser: false },
   });
 }
 

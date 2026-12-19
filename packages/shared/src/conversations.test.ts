@@ -46,6 +46,18 @@ describe('conversation contracts', () => {
     }
   });
 
+  it('retains explicit Gemini consent without inferring it from truthy or inherited values', () => {
+    expect(parseSaveMessageRequest({ ...ask, acceptGemini: true })).toEqual({
+      success: true,
+      data: { ...ask, content: 'Hello', acceptGemini: true },
+    });
+    for (const acceptGemini of [false, undefined, null, 1, 'true', {}]) {
+      expect(parseSaveMessageRequest({ ...ask, acceptGemini }).success).toBe(false);
+    }
+    const inherited = Object.assign(Object.create({ acceptGemini: true }), ask);
+    expect(parseSaveMessageRequest(inherited)).toEqual({ success: true, data: { ...ask, content: 'Hello' } });
+  });
+
   it('preserves timestamp precision and requires the next cursor to match the page boundary', () => {
     expect(isHistoryTimestamp('2026-02-31T12:15:00Z')).toBe(false);
     expect(parseSaveMessageRequest({ ...ask, content: '\ud800' }).success).toBe(false);
@@ -75,4 +87,16 @@ describe('conversation contracts', () => {
     expect(isPreparedTurn({ turn, history: [] })).toBe(true);
     expect(isPreparedTurn({ turn: null, history: Array(7).fill(turn) })).toBe(false);
   });
+});
+
+it('accepts consent for exactly one provider and never converts Gemini consent to Workers AI consent', () => {
+  const accepted = { ...ask, acceptWorkersAI: true };
+  expect(parseSaveMessageRequest(accepted)).toEqual({
+    success: true,
+    data: { ...accepted, content: 'Hello' },
+  });
+  expect(parseSaveMessageRequest({ ...accepted, acceptGemini: true }).success).toBe(false);
+  for (const acceptWorkersAI of [false, null, 1, 'true', undefined]) {
+    expect(parseSaveMessageRequest({ ...ask, acceptWorkersAI }).success).toBe(false);
+  }
 });

@@ -1,4 +1,4 @@
-import { MAX_RESPONSE_LENGTH } from './chat';
+import { MAX_RESPONSE_LENGTH, WORKERS_AI_MODEL } from './chat';
 
 export type RequestValidation<T> = { success: true; data: T } | { success: false; message: string };
 
@@ -33,7 +33,7 @@ export function hasValidChatModel({ mode, model }: Record<string, unknown>): boo
 export function hasValidChatReply(value: Record<string, unknown>): boolean {
   const { requestId, clientRequestId, message } = value;
   return (
-    hasValidChatModel(value) &&
+    (hasValidChatModel(value) || (value.mode === 'workers-ai' && value.model === WORKERS_AI_MODEL)) &&
     isUuid(requestId) &&
     isUuid(clientRequestId) &&
     isRecord(message) &&

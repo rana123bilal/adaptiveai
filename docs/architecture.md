@@ -1,22 +1,22 @@
 # AdaptiveAI architecture
 
-The [public demo](https://adaptiveai.pages.dev/) runs scripted chat on Cloudflare Pages and Workers. The repository also supports local Gemini chat, Supabase email sign-in and private conversation history. Hosted Gemini, semantic retrieval, feedback and evaluation remain planned.
+The [public site](https://adaptiveai.pages.dev/) runs on Cloudflare Pages and Workers. Guests can use a temporary live trial or scripted demo. Only the verified owner can access persistent history. See [hosted chat](hosted-chat.md) for rate limits, privacy and regional routing.
 
 ## Current implementation boundary
 
-Guest chat sends one message through `React → typed API client → POST /api/v1/demo/chat → mock provider`. The demo route returns deterministic text only when `DEMO_ENABLED` is the literal string `true`. It accepts no identity, system prompt, model override or arbitrary transcript. Guest conversations live in React state and disappear on refresh.
+The hosted entry accepts live visitor messages at `POST /api/v1/trial/chat`. Each prompt has a daily network tag and request ID for quota enforcement. PostgreSQL retains no guest message content. The separate `POST /api/v1/demo/chat` route uses deterministic examples. Both guest workspaces clear on refresh.
 
 The guest request ID correlates retries. Cancellation stops the browser fetch and prevents stale responses from changing the conversation. The [Step 2 walkthrough](step-2.md) describes the guest interface.
 
-The committed Worker configuration disables the demo by default. Local development opts in explicitly. The deployed Worker enables scripted replies and allows browser requests from the exact origin `https://adaptiveai.pages.dev`. CORS controls browser access. The public route accepts unauthenticated requests and has no access to the Gemini adapter.
+The default development configuration disables scripted chat unless explicitly enabled. Production has a separate [hosted Worker configuration](../apps/api/wrangler.hosted.jsonc). Both guest endpoints are isolated from the account API.
 
-The separate `npm run dev:gemini` command selects `apps/api/src/local.ts`. That entry only accepts loopback hosts and local allowlisted browser origins and requires an explicit local enable flag, a server-only key, and an allowlisted model. The normal deployment entry has no dependency on this local implementation or Gemini adapter. Browser runtime discovery chooses the corresponding endpoint; failures never select a different provider automatically.
+The separate `npm run dev:gemini` command selects `apps/api/src/local.ts`. That entry only accepts loopback hosts and local allowlisted browser origins and requires an explicit local enable flag, a server-only key, and an allowlisted model. The hosted entry shares the provider adapter and excludes all local routes. Browser runtime discovery chooses the corresponding endpoint; failures never select a different provider automatically.
 
-For guests, the local Gemini route accepts a bounded set of completed browser turns as untrusted context. Request limits reset when the process restarts. The [Step 3 walkthrough](step-3.md) explains the remaining deployment work.
+For guests, the local Gemini route accepts a bounded set of completed browser turns as untrusted context. Request limits reset when the process restarts. The [Step 3 walkthrough](step-3.md) describes the local development setup.
 
-[Step 4](step-4.md) adds Supabase email links and session renewal. The browser sends the bearer token only to the configured Worker’s account and conversation routes. Both entries verify the user through Supabase Auth. Switching accounts resets the workspace.
+[Step 4](step-4.md) adds Supabase email links and session renewal. The browser sends the bearer token only to the configured Worker’s account and conversation routes. All entries verify the user through Supabase Auth. Switching accounts resets the workspace.
 
-[Signed-in conversations](history.md) use the Worker and PostgreSQL on both entries. The browser submits a prompt and request ID. The Worker loads recent messages for the verified owner, calls the selected provider and saves the completed pair atomically. PostgreSQL rejects stale writes and returns the original reply for committed retries. The UI offers recovery if storage fails. It never silently switches an account conversation to guest chat.
+[Signed-in conversations](history.md) use the Worker and PostgreSQL across the three entries. The browser submits a prompt and request ID. The Worker loads recent messages for the verified owner, calls the selected provider and saves the completed pair atomically. PostgreSQL rejects stale writes and returns the original reply for committed retries. The UI offers recovery if storage fails. It never silently switches an account conversation to guest chat.
 
 ## Current module boundaries
 
@@ -28,7 +28,8 @@ For guests, the local Gemini route accepts a bounded set of completed browser tu
 | `apps/web/src/features/chat/hooks/useChat.ts`, `hooks/useConversations.ts` and `model/` | Guest and account state, history pagination, turn transitions, cancellation and retries. | Token storage or SQL. |
 | `apps/web/src/features/chat/hooks/useChatRuntime.ts` and `api/` | Runtime readiness, guest chat, authenticated history client, transport and response validation. | Secrets or direct provider access. |
 | `apps/web/src/components/` | Reusable icons and the decorative orb. | Chat state or networking. |
-| `apps/api/src/index.ts` and `app.ts` | Worker entry point and registration of demo routes. | Model implementation or browser UI. |
+| `apps/api/src/index.ts` and `app.ts` | Default scripted Worker and registration of demo routes. | Model implementation or browser UI. |
+| `apps/api/src/hosted.ts` and `hosted/` | Trial endpoint, owner authorization, region selection and quota reservations. | Local-only routes or provider response parsing. |
 | `apps/api/src/router.ts` | Exact paths, allowed methods, CORS preflight, cancellation, and safe HTTP errors for both entry points. | Provider-specific error interpretation or access decisions. |
 | `apps/api/src/config.ts` and `http.ts` | Parsed configuration, CORS, common response headers, and bounded JSON reading. | Chat-specific reply generation. |
 | `apps/api/src/auth.ts` and `supabase.ts` | Session verification and bounded Supabase HTTP requests. | Session issuance or provider selection. |
@@ -47,7 +48,8 @@ web: App → account menu / auth hook → browser auth client → Supabase Auth 
                           → hooks → conversation model / API client
 api default: index.ts → app.ts → router → demo routes → mock
 api local:   local.ts → loopback checks → router → local routes → Gemini
-api both:    router → account verification → history routes → Supabase RPCs and configured provider
+api hosted:  hosted.ts → router → visitor budget → Workers AI
+api hosted:  hosted.ts → router → verified owner → history → account budget → Gemini or Workers AI
 
 web ──→ @adaptiveai/shared ←── api
 ```
@@ -159,4 +161,4 @@ tests/e2e/         Playwright browser tests
 
 Use npm workspaces and one lockfile. Avoid adding separate microservices, a queue, or an ORM until a specific need appears. The Worker uses HTTPS database APIs/RPCs; migrations remain SQL so PostgreSQL permissions and constraints are explicit.
 
-Public Gemini access still needs durable usage budgets. CI runs lint, type checking, Vitest, builds and Playwright. The history suite exercises access from two simulated users. Future tests must also prove clients cannot bypass memory approval. See [evaluation.md](evaluation.md) for the planned comparisons.
+The hosted account and visitor paths have independent request budgets. CI runs lint, type checking, Vitest, both Worker builds, the web build and Playwright. Future evaluation will use the comparisons in [evaluation.md](evaluation.md).

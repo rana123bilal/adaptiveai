@@ -4,11 +4,11 @@ A full-stack portfolio project exploring how validated, private memory can impro
 
 **[Open the public demo](https://adaptiveai.pages.dev/)** · [Check API health](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/health)
 
-Try **Architecture**, **Memory**, or **Evaluation**. Cloudflare Pages serves the interface and a Cloudflare Worker returns scripted replies. Anyone can try the demo without signing in. Chats clear on refresh.
+**Try it without signing in.** Ask “How would you design a rate limiter?” in **Live AI**. Follow up with “What changes if I have three servers?” to see how the conversation carries over. Refresh to clear the chat. The visitor trial uses Cloudflare Workers AI, with up to five sends per IP address each UTC day and a shared daily budget. Switch to **Demo** for scripted examples at any time.
 
-**Local Gemini chat** supports live answers, follow-up questions, cancellation, and retry. Run `npm run dev:gemini` with a server-only key. Public Gemini access, long-term memory and evaluation remain planned.
+**Owner chat** uses Gemini in eligible regions and Cloudflare Workers AI elsewhere. The app identifies the provider and asks for consent before sending a saved conversation. The [hosted chat guide](docs/hosted-chat.md) explains the limits, privacy and deployment. Cross-chat memory and evaluation remain planned.
 
-**Email sign-in** uses Supabase one-time links. The Worker verifies the session before returning an account. The built-in mail service supports project team members only. See [email setup and testing](docs/step-4.md) for public delivery requirements.
+**Email sign-in** is reserved for the project owner. Supabase sends a one-time email link. The hosted Worker checks the verified account ID, and public registration is closed. See [email setup](docs/step-4.md).
 
 **Private conversation history** saves completed exchanges for signed-in accounts in Supabase PostgreSQL. Reopen, rename or delete chats from the sidebar. Set up [the migration and Worker key](docs/history.md) before using saved chats.
 
@@ -31,7 +31,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`check` runs Biome, strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Auth tests simulate link delivery, session restoration, account verification and cross-tab sign-in. Automated tests never call Google or send email. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [coding standards](docs/architecture.md#coding-standards) and [release instructions](docs/setup.md#publishing-the-scripted-demo).
+`check` runs Biome, strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Auth tests simulate link delivery, session restoration, account verification and cross-tab sign-in. Automated tests never call Google or send email. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [coding standards](docs/architecture.md#coding-standards) and [release instructions](docs/setup.md#publishing-hosted-chat).
 
 ## Design in one minute
 
@@ -43,14 +43,16 @@ React chat → runtime discovery → typed API client
   └── npm run dev:gemini → local entry point → Gemini adapter → Google
 ```
 
-The planned production architecture is:
+The production deployment runs independently of the developer’s laptop.
 
 ```text
 Browser / React on Cloudflare Pages
-  ├── Supabase Auth → session
-  └── HTTPS + access token → Cloudflare Worker
-        ├── Supabase PostgreSQL + pgvector → own history and approved memories
-        └── Gemini API → embeddings and answers
+  ├── Supabase Auth → owner session
+  └── HTTPS → Cloudflare Worker
+        ├── Visitor trial → temporary context → Workers AI
+        ├── Scripted demo → deterministic examples
+        ├── Verified owner → saved history → Gemini or Workers AI
+        └── Supabase PostgreSQL → atomic quotas and private history
 ```
 
 The browser owns presentation. The Worker owns secrets, verification, request budgets, and AI orchestration. PostgreSQL owns durable records and permission enforcement. After deployment, these services run independently of a laptop.
@@ -61,7 +63,7 @@ The planned learning loop is **feedback → validation → approval → embeddin
 | --- | --- |
 | Frontend | React, TypeScript, Tailwind CSS, Vite |
 | API | Cloudflare Workers, TypeScript |
-| AI | Gemini API behind a provider adapter |
+| AI | Gemini API and Cloudflare Workers AI behind provider adapters |
 | Identity and data | Supabase Auth, PostgreSQL, pgvector |
 | Hosting | Cloudflare Pages + separate Worker |
 | Verification and delivery | Vitest, Playwright, GitHub Actions |
@@ -92,13 +94,14 @@ apps/web/src/
     model/               Conversation transitions and context selection
     api/                 Typed transport and response validation
 apps/api/src/
-  index.ts, app.ts       Public Worker and scripted routes
+  index.ts, app.ts       Scripted development Worker
+  hosted.ts, hosted/     Public trial, owner access, provider routing and quotas
   auth.ts                Bearer verification and account response
   conversations.ts       Owner-scoped operations and server-selected context
   supabase.ts            Bounded Supabase Auth and PostgREST requests
   http.ts, router.ts     HTTP parsing, CORS, dispatch and errors
   local.ts, local/       Loopback-only Gemini entry, instructions and limits
-  providers/             Provider interface, mock and Gemini adapters
+  providers/             Mock, Gemini and Workers AI adapters
 packages/shared/src/     API contracts and runtime validation
 supabase/                SQL migration and disposable database test fixtures
 tests/                   Architecture, database, integration and browser tests
@@ -107,7 +110,7 @@ scripts/                 Local history setup and Cloudflare release checks
 .github/workflows/       CI verification and manual demo release
 ```
 
-The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The history migration enforces owner-scoped reads and restricted writes. The database tests run in disposable PostgreSQL instances. Durable provider quotas and validated memory remain planned. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.
+The browser and Worker depend only on the shared contract. [Architecture](docs/architecture.md#current-module-boundaries) describes the module boundaries. Database tests run in disposable PostgreSQL instances. The hosted Worker has its own entry point and never exposes the local development route. Health and runtime availability describe configuration. Live inference still depends on provider availability and quota.
 
 ## Free-tier deployment constraints
 
@@ -117,4 +120,4 @@ Sources: [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash
 
 ## Immediate next milestone
 
-Add opt-in memory and validated feedback for verified accounts. Before enabling public Gemini chat, resolve audience and provider requirements, then test identity, ownership, retry recovery, and shared usage limits.
+Add opt-in memory and validated feedback for verified accounts. Keep visitor conversations temporary.

@@ -15,8 +15,7 @@ import {
   type SavedTurn,
   type SaveMessageRequest,
 } from '@adaptiveai/shared';
-import { requireUser } from './auth';
-import type { AppConfig } from './config';
+import type { VerifiedAccount } from './auth';
 import { type HttpContext, RequestError, readJson } from './http';
 import type { ChatGenerationInput } from './providers/provider';
 import { type RpcRequest, SupabaseHttpError, type SupabaseSession, supabaseJson } from './supabase';
@@ -25,7 +24,14 @@ const MAX_BODY_BYTES = 16 * 1_024;
 // A page has up to 20 pairs. Allow for JSON escaping of 12,000 code units per pair.
 const MAX_PAGE_BYTES = 2 * 1_024 * 1_024;
 
-type GenerateReply = (
+/** Entry points authorize a new message before storage or generation. */
+export interface AuthenticatedMessage {
+  session: SupabaseSession;
+  emailConfirmed: boolean;
+  message: SaveMessageRequest;
+}
+
+export type GenerateReply = (
   input: ChatGenerationInput,
 ) => Promise<{ model: string; content: string; finishReason: 'stop' | 'length' }>;
 
@@ -125,7 +131,11 @@ async function saveMessage(
       signal: session.signal,
     });
     session.signal.throwIfAborted();
-    if (!reply.content.trim() || reply.content.length > MAX_RESPONSE_LENGTH || reply.content.includes('\0'))
+    if (
+      !reply.content.trim() ||
+      reply.content.length > MAX_RESPONSE_LENGTH ||
+      /[\0\p{Cs}]/u.test(reply.content)
+    )
       throw new RequestError(502, 'PROVIDER_INVALID_RESPONSE', 'The reply could not be saved.');
     turn = await callHistory(session, {
       name: 'history_append',
@@ -148,12 +158,12 @@ async function saveMessage(
 
 export async function conversationsResponse(
   request: Request,
-  config: Pick<AppConfig, 'supabase' | 'historyWriteKey'>,
+  { session, emailConfirmed }: VerifiedAccount,
+  writeKey: string | undefined,
   http: HttpContext,
-  generate: GenerateReply | undefined,
+  authorize: (context: AuthenticatedMessage) => GenerateReply | undefined,
   id?: string,
 ): Promise<Response> {
-  const { session } = await requireUser(request, config.supabase);
   const query = new URL(request.url).searchParams;
   if (!id) return http.json(await listConversations(session, query));
   if (request.method === 'GET') return http.json(await readMessages(session, id, query));
@@ -177,5 +187,6 @@ export async function conversationsResponse(
   }
   const input = parseSaveMessageRequest(body);
   if (!input.success) throw invalid(input.message);
-  return http.json(await saveMessage(session, id, input.data, config.historyWriteKey, generate));
+  const generate = authorize({ session, emailConfirmed, message: input.data });
+  return http.json(await saveMessage(session, id, input.data, writeKey, generate));
 }

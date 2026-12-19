@@ -29,6 +29,7 @@ export async function mockAccount(context: BrowserContext, baseURL: string | und
     expect(new URL(request.url()).searchParams.get('redirect_to')).toBe(`${baseURL}/auth/callback`);
     expect(request.postDataJSON()).toMatchObject({
       email: user.email,
+      create_user: false,
       code_challenge_method: 's256',
       code_challenge: expect.stringMatching(/.+/),
     });

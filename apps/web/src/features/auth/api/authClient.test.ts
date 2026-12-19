@@ -48,7 +48,7 @@ describe('passwordless email sign-in', () => {
     await requestSignInLink(browser.auth, ' account@example.test ');
     expect(signInWithOtp).toHaveBeenCalledExactlyOnceWith({
       email: user.email,
-      options: { emailRedirectTo: 'https://app.example.test/auth/callback' },
+      options: { emailRedirectTo: 'https://app.example.test/auth/callback', shouldCreateUser: false },
     });
     expect(createClient.mock.calls[0]?.[2].auth).toMatchObject({
       flowType: 'pkce',

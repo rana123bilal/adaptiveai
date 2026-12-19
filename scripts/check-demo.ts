@@ -86,6 +86,8 @@ async function checkWorker() {
   }
   const health = await (await api('health')).json();
   assert(health.status === 'ok' && health.service === 'adaptiveai-api' && health.mode === 'mock');
+  assert.equal(health.stage, 'hosted-gemini');
+  assert.equal(health.dependencies?.gemini, 'configured');
   assert.equal(health.dependencies?.supabase, 'configured');
   const signedOut = await api('me', 401);
   assert.equal(signedOut.headers.get('cache-control'), 'no-store');
@@ -110,7 +112,27 @@ async function checkWorker() {
   assert.equal(authOptions.headers.get('access-control-allow-headers')?.toLowerCase(), 'authorization');
   await api('me', 403, { headers: { Origin: 'https://untrusted.invalid' } });
   const model = 'adaptiveai-mock-v1';
-  assert.deepEqual(await (await api('runtime')).json(), { mode: 'mock', model, available: true });
+  const { account, trial, ...guest } = await (await api('runtime')).json();
+  assert.deepEqual(guest, { mode: 'mock', model, available: true });
+  assert.equal(trial, true);
+  assert.equal(account.available, true);
+  assert(
+    (account.mode === 'gemini' && account.model === 'gemini-3.5-flash-lite') ||
+      (account.mode === 'workers-ai' && account.model === '@cf/openai/gpt-oss-20b'),
+  );
+  // Exercise trial routing without spending a live request on every deployment.
+  await api('trial/chat', 403, { method: 'POST', headers: { Origin: 'https://untrusted.invalid' } });
+  await api('trial/chat', 400, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const privateRoute = await api('conversations/00000000-0000-4000-8000-000000000001/messages', 401, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientRequestId: crypto.randomUUID(), content: 'Test', create: true }),
+  });
+  assert.equal((await privateRoute.json()).error?.code, 'AUTH_REQUIRED');
   await api('runtime', 403, { headers: { Origin: 'https://untrusted.invalid' } });
   await api('local/chat', 404, { method: 'POST' });
   const options = await api('demo/chat', 204, {
