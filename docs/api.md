@@ -1,6 +1,6 @@
 # AdaptiveAI API design
 
-Status: Step 2. Health and mock demo chat are implemented. The authenticated conversation, memory, feedback, and evaluation routes remain planned. Unknown routes return `404`; the mock route does not grant access to future production routes.
+The [public Worker](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) serves health, runtime discovery, and scripted demo chat. A separate loopback-only entry point serves local Gemini chat. The authenticated conversation, memory, feedback, and evaluation routes remain planned. Unknown routes, including `/local/chat` on the public Worker, return `404`.
 
 Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by the Supabase SDK rather than a duplicate `/login` API.
 
@@ -9,7 +9,9 @@ Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by 
 | Method | Path | Access | Result |
 | --- | --- | --- | --- |
 | GET, HEAD | `/health` | Public | Worker liveness; no Gemini or database call. |
+| GET, HEAD | `/runtime` | Default Worker; loopback only in local entry | Explicit mode, local availability, and model; never a provider call or secret. |
 | POST | `/demo/chat` | Demo only; no authentication | Scripted mock response when `DEMO_ENABLED="true"`; no persistence or upstream AI call. |
+| POST | `/local/chat` | Separate local entry only | Bounded transient context sent to Gemini; no authentication or persistence. Absent from the default Worker. |
 
 The health payload is:
 
@@ -24,6 +26,18 @@ The health payload is:
 ```
 
 HEAD returns the same status/headers without a body. A successful health check means the Worker can answer HTTP requests; it does not mean AI, authentication, or the database is ready. CORS supports the configured frontend origin.
+
+The local entry reports `stage: "local-gemini"`, `mode: "gemini"`, and a Gemini dependency of `configured` or `not-configured`. This describes local configuration only; it does not validate the key with Google.
+
+## Runtime discovery
+
+The frontend GETs `/api/v1/runtime` before enabling send actions:
+
+```json
+{ "mode": "gemini", "available": true, "model": "gemini-3.5-flash-lite" }
+```
+
+The default entry reports `mode: "mock"`, `model: "adaptiveai-mock-v1"`, and availability matching the demo flag. The local entry reports Gemini mode and checks its explicit local flag, key shape, and allowlisted model. Neither response includes credentials or proves upstream account access/quota. A failed or invalid discovery response disables sending and offers a connection retry; it never implies mock availability. The server controls the runtime, and the browser has no provider-selection override.
 
 ## Implemented mock chat exchange
 
@@ -72,6 +86,62 @@ Implemented demo failures use the shared `{ "error": { "code", "message", "reque
 | `503` | `DEMO_DISABLED` / `DEMO_FAILURE` | Demo is disabled or the simulated error scenario was selected. |
 
 For allowed browser origins, CORS permits POST and the `Content-Type` request header on this route. Health supports GET/HEAD. Both provide OPTIONS preflight handling for their own supported methods. Responses are uncached. A cancelled fetch is shown as cancelled in the interface, not as a completed empty answer. The browser guards against late responses and leaves an explicit retry action.
+
+## Implemented local Gemini exchange
+
+This endpoint exists only in `apps/api/src/local.ts`, selected by the local development command. The normal deployment entry returns `404` for it. The local handler rejects a non-loopback request host, rejects non-loopback browser origins, and then applies the exact configured origin allowlist. These checks limit a development interface; they do not establish user identity.
+
+```http
+POST /api/v1/local/chat
+Content-Type: application/json
+
+{
+  "clientRequestId": "00000000-0000-4000-8000-000000000001",
+  "content": "Which frontend did I choose?",
+  "history": [
+    { "role": "user", "content": "I chose React." },
+    { "role": "assistant", "content": "We can use React for the frontend." }
+  ]
+}
+```
+
+```json
+{
+  "requestId": "00000000-0000-4000-8000-000000000002",
+  "clientRequestId": "00000000-0000-4000-8000-000000000001",
+  "mode": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "message": {
+    "id": "gemini-00000000-0000-4000-8000-000000000001",
+    "role": "assistant",
+    "content": "An illustrative answer using the supplied context."
+  },
+  "finishReason": "stop"
+}
+```
+
+The example is illustrative, not a recorded live result. `history` is required, with an empty array for the first turn. Only `clientRequestId`, `content`, and `history` are accepted. The current message is trimmed and bounded to 4,000 UTF-16 code units. History contains at most 12 messages in complete alternating user/assistant pairs, with at most 24,000 code units total; user messages are capped at 4,000 and assistant messages at 8,000. The independent wire-body limit is 128 KiB. System roles, model overrides, unknown fields, and malformed JSON are rejected.
+
+History is untrusted browser context. It is not proof that an assistant generated a past message, a stored conversation, or approved memory. The frontend selects only completed pairs preceding the requested turn and never adds another conversation's messages. Failed, cancelled, pending, and later turns are excluded. The future authenticated API will load canonical history from the database instead.
+
+The adapter sends one request to the fixed Gemini endpoint, with a server-owned system instruction, a 1,024-token output cap, and a 20-second deadline. It accepts exactly one response candidate, bounds upstream JSON to 64 KiB, and caps accepted answer text at 8,000 code units. A normal completion returns `finishReason: "stop"`; an accepted token-limited partial answer returns `"length"`, which the interface labels. Blocked, empty, malformed, or oversized results return errors instead of invented successful answers.
+
+The local limiter permits one active call, six starts in a rolling minute, and thirty starts in a rolling hour per Worker process. Accepted starts remain counted after failure/cancellation. Restarting the process clears these limits. They are development safeguards, not durable project-wide quotas or a claim about Google's allowance. The adapter performs no automatic retries. Reusing `clientRequestId` on an explicit retry correlates the turn but can create a new provider call and a different answer; no durable idempotency is implemented.
+
+Local errors use the same safe error envelope:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `403` | `LOCAL_ONLY` | Host or browser origin is outside loopback. |
+| `429` | `LOCAL_BUSY` / `LOCAL_RATE_LIMITED` | Process-local concurrency or start limit reached. |
+| `429` | `PROVIDER_RATE_LIMITED` | Google rejected the request for quota/rate limits. |
+| `503` | `GEMINI_NOT_CONFIGURED` / `PROVIDER_AUTH_ERROR` | Local configuration is missing/invalid or Google rejected authentication. |
+| `503` | `PROVIDER_UNAVAILABLE` | Provider/network failure. |
+| `504` | `PROVIDER_TIMEOUT` | Provider deadline elapsed. |
+| `422` | `PROVIDER_BLOCKED` | Provider declined the request or response. |
+| `502` | `PROVIDER_EMPTY` / `PROVIDER_INVALID_RESPONSE` / `PROVIDER_RESPONSE_TOO_LARGE` | No usable, valid, bounded text response. |
+
+The existing request-validation, body-size, content-type, CORS, method, and cancellation errors also apply. Provider error bodies are not forwarded to the browser. Neither the server nor client silently falls back to a scripted answer.
 
 ## Planned endpoint inventory
 

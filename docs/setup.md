@@ -1,6 +1,6 @@
 # Local setup and deployment preparation
 
-Status: Step 2. Local mock chat is runnable; application hosting and database setup below are plans for later milestones. The source repository is published on GitHub; the cloud application has not been provisioned.
+The [public scripted demo](https://adaptiveai.pages.dev/) runs on Cloudflare. Local mock chat runs without credentials. Local Gemini chat needs a server-only key. The repository does not provision cloud accounts or a database.
 
 ## Prerequisites and commands
 
@@ -13,26 +13,38 @@ npm run dev
 
 The web server uses `http://localhost:5173`; the Worker uses port `8787`. Both bind locally. Sending a message calls `/api/v1/demo/chat`, which Vite proxies to the Worker. Use **Stop response** while a request is pending or **Retry response** after cancellation or failure. Simulated failure and delay scenarios are exercised by automated tests rather than exposed as interface controls. Both servers stop with Ctrl+C. `--strictPort` prevents the frontend silently selecting a different port.
 
-Chat text stays in React memory for this session. Reloading starts a clean workspace. The Worker returns scripted responses and does not store messages or contact an AI provider. This is deliberately separate from the future authenticated conversation API.
+Chat text stays in React memory for this session. Reloading starts a clean workspace. Under `npm run dev`, the Worker returns scripted responses and does not store messages or contact an AI provider. This remains separate from the future authenticated conversation API.
+
+For local Gemini development, add `GEMINI_API_KEY` to the ignored `apps/api/.dev.vars` file using your local editor. Keep the key outside every `VITE_*` variable and never paste it into the frontend or commit it. The selected model is `gemini-3.5-flash-lite`; check the project's free-tier access and active quota in AI Studio. Stop the mock servers before starting the same local ports in Gemini mode:
+
+```sh
+npm run dev:gemini
+```
+
+The browser discovers the runtime at `/api/v1/runtime`; it shows Gemini mode and its Google data-transfer notice only for that runtime. A missing configuration or failed connection disables sending and offers **Retry connection**. Runtime availability means local configuration is present, not that Google accepted the key or has quota. A provider error stays visible and never switches silently to mock mode. See [Step 3](step-3.md) for context limits and error behavior.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start frontend and Worker together. |
 | `npm run dev:web` / `npm run dev:api` | Start either process separately. |
-| `npm run typecheck` | Check shared types, frontend, API, and test/configuration files. |
+| `npm run dev:gemini` | Start web and the loopback-only Gemini Worker; requires an ignored backend key. |
+| `npm run dev:api:gemini` | Start only the separate local Gemini Worker. |
+| `npm run format` | Apply Biome formatting, import organization, and safe fixes. Review the diff before committing. |
+| `npm run lint` | Check formatting, imports, and lint rules without changing files. Warnings fail CI. |
+| `npm run typecheck` | Check shared types, frontend, API, test files, release scripts and tooling. |
 | `npm test` | Run Vitest contract, transport, HTTP, and architecture boundary tests. |
 | `npm run test:watch` | Watch unit tests during development. |
 | `npm run build` | Compile web assets and dry-run bundle the Worker; does not publish. |
-| `npm run check` | Typecheck, unit tests, and both builds. |
-| `npm run test:e2e` | Start missing local servers and run browser tests. |
+| `npm run check` | Lint, typecheck, unit and architecture tests, then both builds. |
+| `npm run test:e2e` | Start isolated test servers and run browser tests. |
 
-Before the first browser run, use `npx playwright install chromium`. On Linux CI, the workflow uses `npx playwright install --with-deps chromium` to install OS dependencies too. Browser tests use a real local Worker for normal chat and demo failure scenarios. `npm run check` alone does not run browser tests.
+Before the first browser run, use `npx playwright install chromium`. On Linux CI, the workflow uses `npx playwright install --with-deps chromium` to install OS dependencies too. Playwright starts Vite on `127.0.0.1:5193` and the mock Worker on `127.0.0.1:8793`. Both ports must be free. You can leave local Gemini chat running during these tests. Run browser tests separately from `npm run check`.
 
 Dependencies are locked by `package-lock.json`. CI and fresh clones use `npm ci`, not an unbounded package update. Failed CI runs retain Playwright HTML reports, traces, and screenshots as a `browser-failure-diagnostics` artifact for seven days. Reports contain synthetic test messages only. See [Playwright CI diagnostics](https://playwright.dev/docs/ci-intro) and [artifact configuration](https://github.com/actions/upload-artifact). The initial tests do not prove RLS, live Gemini compatibility, or production performance; those belong to their integration milestones.
 
 ## Environment ownership
 
-Nothing needs to be copied for Step 2. The checked-in Wrangler configuration sets `DEMO_ENABLED="false"`. `npm run dev:api` passes the explicit local override `--var DEMO_ENABLED:true`, so `npm run dev` and browser tests work without exposing the fixture in a default deployment. The example files document future integrations. Do not paste secrets into chat or commit them. `.npmrc`, real environment files, private folders, credentials, and local database exports are ignored; environment example files contain placeholders only.
+Nothing needs to be copied for mock mode. The checked-in Wrangler configuration sets `DEMO_ENABLED="false"`. `npm run dev:api` passes the explicit local override `--var DEMO_ENABLED:true`, so `npm run dev` and browser tests work without exposing the fixture in a default deployment. The Gemini command explicitly selects `src/local.ts` and enables its local flag; normal builds and deployment use `src/index.ts`, which cannot call Gemini. `.npmrc`, real environment files, private folders, credentials, and local database exports are ignored; environment example files contain placeholders only.
 
 | Variable | Location later | Secret? | Purpose |
 | --- | --- | --- | --- |
@@ -41,16 +53,19 @@ Nothing needs to be copied for Step 2. The checked-in Wrangler configuration set
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Web build | No | Browser project identifier; protected by database grants and RLS. |
 | `ALLOWED_ORIGINS` | Worker configuration | No | Exact comma-separated origins; no paths, trailing slashes, or broad preview wildcard. |
 | `DEMO_ENABLED` | Worker configuration | No | Set to the literal string `true` to enable the mock-only demo route. Missing or other values disable it. Never use this flag to expose a live AI provider. |
+| `LOCAL_GEMINI_ENABLED` | Local command override | No | Enables the separate local entry point only; loopback checks still apply. It is not a production enable switch. |
 | `SUPABASE_URL` | Worker configuration | No | HTTPS project URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Worker configuration | No | Used with the verified user's JWT for ordinary reads. |
-| `GEMINI_CHAT_MODEL` | Worker configuration | No | Choose an available model after verifying account quota in Step 3. |
+| `GEMINI_CHAT_MODEL` | Worker configuration | No | Local adapter allowlists `gemini-3.5-flash-lite`; inspect project access/quota before use. |
 | `GEMINI_EMBEDDING_MODEL` | Worker configuration | No | Proposed text model `gemini-embedding-001`; recheck availability at integration. |
-| `GEMINI_API_KEY` | Worker secret; local `.dev.vars` for development | Yes | Server-only provider access. |
+| `GEMINI_API_KEY` | Local `apps/api/.dev.vars`; Worker secret for a future authenticated deployment | Yes | Server-only provider access; absent from runtime responses and web builds. |
 | `SUPABASE_SECRET_KEY` | Worker secret; restricted workflows only | Yes | Server-side access bypassing RLS; never a normal user client or browser variable. |
 
 `VITE_*` values are compiled into public JavaScript. Changing them requires rebuilding the frontend. Supabase publishable keys are designed for client exposure; secret/service-role keys are not. New secret keys and legacy `service_role` keys need equivalent care; confirm the project's key format during integration. See [Supabase API keys](https://supabase.com/docs/guides/api/api-keys).
 
-In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. In production use Cloudflare Worker secrets, not a committed file. Add an integration environment validator when those integrations actually exist. The current health endpoint deliberately reports both integrations as unconfigured even if example values are copied.
+In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. Git ignores it. Vite restricts file serving to the web workspace and shared sources, keeping the Worker directory outside the frontend file boundary. The browser test checks this restriction using the blank template. Use Cloudflare Worker secrets for a future authenticated deployment.
+
+The local configuration validator checks the flag, allowlisted model, and presence of a nonempty key. It sends no validation request to Google. Health and runtime discovery only check application state. Verify provider access with a short, synthetic conversation.
 
 ## Accounts and cloud resources, introduced when needed
 
@@ -61,32 +76,61 @@ In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. In p
 
 GitHub OAuth is the initial authentication choice for the portfolio audience. Email/password or magic links can follow when SMTP is configured. Supabase's [default mail service](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project-team addresses and is not a public signup mail solution.
 
-## Free-tier feasibility, checked 2026-11-16
+## Free-tier feasibility
+
+Hosting constraints checked 2026-11-16; Gemini model, pricing, quota rules, and terms checked 2026-11-17.
 
 | Service | Verified constraint | Design consequence |
 | --- | --- | --- |
 | Cloudflare Workers Free | 100,000 requests/day and 10 ms CPU per invocation; network waiting is distinct from CPU. | Keep orchestration lightweight; generate embeddings remotely; measure CPU in the deployed runtime. |
 | Cloudflare Pages Free | 500 builds/month. | Small static frontend; avoid redundant deployment pipelines. |
 | Supabase Free | 500 MB database; inactivity can trigger pausing after a week. | Bound retention and vector storage; document a restore procedure. Free hosting is not an uptime guarantee. |
-| Gemini | Model/project-specific request and token quotas. | Check AI Studio; reserve budget for generation, embeddings, validation, and evaluation. |
+| Gemini | `gemini-3.5-flash-lite` is stable and currently lists free-tier input/output; request and token quotas depend on the project/model. | Check AI Studio; local safety limits are application choices, not a claim about the account's allowance. Later reserve budget for generation, embeddings, validation, and evaluation. |
 | Gemini availability/terms | Paid Services required for clients offered to EEA, Switzerland, or UK users. | A worldwide strictly free Gemini deployment is not the assumed launch configuration. |
 
-Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing), [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [Gemini terms](https://ai.google.dev/gemini-api/terms).
+Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing), [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite), [Gemini rate limits](https://aistudio.google.com/docs/rate-limits), [Gemini terms](https://ai.google.dev/gemini-api/terms).
 
-Before Step 3, decide whether the public site offers a clearly labeled scripted demo, a live service limited to eligible audiences under the applicable terms, or a billing-enabled Gemini integration with a deliberately revised cost requirement. Billing is not enabled by this repository. Do not claim that linking billing guarantees zero charges. Keep the provider adapter so a different provider can be evaluated if strict zero-cost access is essential.
+Before enabling public Gemini chat, resolve the intended audience and account eligibility under the provider's terms. The current public deployment serves labeled scripted replies and has no Gemini credentials.
 
 Google's unpaid-service data-use terms and regional exceptions also affect what may be sent to the provider. Tenant isolation in our database does not mean prompts stay inside our database. The app must explain that chosen conversation context and memory are sent to the AI provider. Use synthetic, non-sensitive content in the portfolio demo and settle the actual deployed account's data handling before collecting real personal memory.
 
-## Deployment plan for Step 3
+## Publishing the scripted demo
 
-Use GitHub Actions as the single deployment authority. Create a Pages **Direct Upload** project, then deploy the successful frontend artifact with Wrangler. This avoids automatic Pages Git builds publishing code before the Actions test job completes. The production job will depend on all checks and use a protected GitHub environment with scoped Cloudflare credentials. Fork PR checks receive no production secrets. See [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/).
+The first release used the Cloudflare dashboard. The demo needs no Gemini or Supabase credentials. Use only the compiled public files for each service.
 
-| Deployment | Working directory | Build artifact/configuration |
+### Dashboard release
+
+1. Run `npm run check` and `npm run test:e2e` from the repository root.
+2. Set the Worker text variables `DEMO_ENABLED=true` and `ALLOWED_ORIGINS=https://adaptiveai.pages.dev` on `adaptiveai-api`. In its code editor, deploy the contents of `apps/api/dist/index.js` from the default Worker build. Exclude source maps, the local entry, and all configuration files.
+3. Check that the [public runtime](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) reports `mock` and `available: true`. Build the web workspace for the public Worker with the command below.
+
+```sh
+VITE_API_BASE_URL=https://adaptiveai-api.rana123bilal.workers.dev npm run build --workspace @adaptiveai/web
+```
+
+4. Upload only `apps/web/dist` to the `adaptiveai` Pages project. Verify the [production URL](https://adaptiveai.pages.dev/) in a signed-out window. The chat should show **Demo replies** and the **Architecture** starter should return a scripted response.
+
+### Optional GitHub Actions release
+
+The [CI workflow](../.github/workflows/ci.yml) verifies pushes to `main` and pull requests without deploying. After the workflow is on `main` and the production environment is configured, an explicit manual run can publish the demo. Reuse the existing Cloudflare resources for this deployment. For a separate instance, substitute your own project and origins.
+
+1. Choose a Cloudflare account with a [workers.dev subdomain](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/). Reserve the name `adaptiveai-api` for this project. A deployment updates any existing Worker with that name.
+2. Create a [Pages Direct Upload project](https://developers.cloudflare.com/pages/get-started/direct-upload/) with production branch `main`. Copy its actual production origin, including any suffix Cloudflare assigns.
+3. Configure the GitHub `production` environment, restrict deployments to `main`, and set the variables and secrets below. Limit both API tokens to the chosen Cloudflare account. See [Workers CI](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [Pages CI](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/).
+
+| Environment setting | Kind | Value |
 | --- | --- | --- |
-| Pages | Repository root | Build web workspace; upload `apps/web/dist`. Set production Worker URL at build time. |
-| Worker | `apps/api` | Wrangler bundles `src/index.ts` using `wrangler.jsonc`; set exact Pages origin and Worker secrets. |
-| Database | Versioned SQL migrations | Reviewed, backward-compatible migrations before dependent code. Never reset production to apply a change. |
+| `PAGES_PROJECT` | Variable | Direct Upload project name |
+| `PAGES_ORIGIN` | Variable | Exact `https://<assigned-site>.pages.dev` origin without a trailing slash |
+| `WORKER_ORIGIN` | Variable | `https://adaptiveai-api.<account-subdomain>.workers.dev` |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret | Account ID shared by both deployments |
+| `CLOUDFLARE_WORKERS_API_TOKEN` | Secret | Account-level Workers Scripts Edit |
+| `CLOUDFLARE_PAGES_API_TOKEN` | Secret | Account-level Cloudflare Pages Edit |
 
-The Vite proxy exists only in development. Production Pages must call the Worker origin configured in `VITE_API_BASE_URL`; Worker CORS must allow the exact Pages origin. A future same-origin custom-domain route is optional. Configure a Content Security Policy with the actual Supabase/Worker origins before auth launches; the current `_headers` file supplies basic browser headers only.
+In **Actions → CI → Run workflow**, select `main` and enable **Publish the scripted demo to Cloudflare after verification**. The job checks both deployment targets against Cloudflare before publishing. The web build embeds only the public Worker origin. Wrangler deploys the default `src/index.ts` with demo mode enabled and CORS restricted to the configured Pages origin.
 
-Deploy the compatible API before a frontend depending on new routes. Smoke-test the live health endpoint, identity rejection, and a small budgeted authenticated request. Keep the previous Worker and frontend versions for rollback; use additive database changes because rolling back code does not undo a migration. No deployment workflow is enabled in Step 2.
+The [deployment checks](../scripts/check-demo.ts) verify the runtime, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build and API address. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
+
+## Future hosted Gemini chat
+
+Use an authenticated Worker route and Worker secrets. Keep `src/local.ts` on loopback. Apply reviewed, backward-compatible database migrations before publishing dependent code. Configure a Content Security Policy with the actual Supabase and Worker origins before launching authentication. Verify unauthorized requests fail and test a small authenticated request against the shared budget.

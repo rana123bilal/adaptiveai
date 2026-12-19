@@ -1,6 +1,6 @@
 # AdaptiveAI architecture
 
-Status: production architecture designed in Step 1; local mock chat implemented in Step 2. The frontend, demo chat API, runtime validation, provider boundary, cancellation, and retry flow now work locally. Authentication, persistence, Gemini, retrieval, feedback, and evaluation below remain planned.
+The [public demo](https://adaptiveai.pages.dev/) runs on Cloudflare Pages and Workers. Live Gemini chat runs locally with bounded conversation context, provider error handling, and request limits. Authentication, persistence, hosted Gemini chat, retrieval, feedback, and evaluation remain planned.
 
 ## Current implementation boundary
 
@@ -8,7 +8,11 @@ Step 2 sends one message through `React → typed API client → POST /api/v1/de
 
 The mock route deliberately does not implement the future authenticated conversation routes. Its client request ID correlates retries and stable mock responses; it is not a durable idempotency guarantee. Cancellation stops the browser fetch and prevents stale responses from changing the conversation. It does not imply that a future external provider can always undo work already accepted. The implemented flow and UI decisions are explained in [step-2.md](step-2.md).
 
-The committed Worker configuration disables the demo. The local development command explicitly opts in, so a default Worker deployment does not accidentally publish the unauthenticated fixture. A public scripted demo would require an intentional configuration change and exact frontend origin.
+The committed Worker configuration disables the demo by default. Local development opts in explicitly. The deployed Worker enables scripted replies and allows browser requests from the exact origin `https://adaptiveai.pages.dev`. CORS controls browser access. The public route accepts unauthenticated requests and has no access to the Gemini adapter.
+
+The separate `npm run dev:gemini` command selects `apps/api/src/local.ts`. That entry only accepts loopback hosts and local allowlisted browser origins and requires an explicit local enable flag, a server-only key, and an allowlisted model. The normal deployment entry has no dependency on this local implementation or Gemini adapter. Browser runtime discovery chooses the corresponding endpoint; failures never select a different provider automatically.
+
+Local Gemini history is a bounded set of completed browser turns, supplied as untrusted context. It is not a stored or authenticated conversation. Request limits live in one process and reset on restart; they do not fulfill the durable budgets or tenant protections in the production design. The [Step 3 walkthrough](step-3.md) explains this distinction and the remaining deployment work.
 
 ## Current module boundaries
 
@@ -16,29 +20,40 @@ The committed Worker configuration disables the demo. The local development comm
 | --- | --- | --- |
 | `apps/web/src/App.tsx` | Application composition. | Request handling or conversation state. |
 | `apps/web/src/features/chat/ChatWorkspace.tsx` and `components/` | Chat presentation, composer focus, and history dialog. | HTTP parsing or provider selection. |
-| `apps/web/src/features/chat/useChat.ts` and `model.ts` | Temporary conversations, turn states, retries, and active-request identity. | Durable storage or authentication. |
-| `apps/web/src/features/chat/api.ts` | Browser transport, deadlines, response validation, and safe errors. | Secrets or direct provider access. |
+| `apps/web/src/features/chat/hooks/useChat.ts`, `model/conversation.ts`, and `model/history.ts` | Temporary conversations, bounded completed context, turn states, retries, and active-request identity. | Durable storage or authentication. |
+| `apps/web/src/features/chat/hooks/useChatRuntime.ts` and `api/chatClient.ts` | Runtime readiness, browser transport, deadlines, response validation, and safe errors. | Secrets, automatic fallback, or direct provider access. |
 | `apps/web/src/components/` | Reusable icons and the decorative orb. | Chat state or networking. |
-| `apps/api/src/index.ts` and `app.ts` | Worker entry point, routing, methods, and the HTTP error boundary. | Model implementation or browser UI. |
+| `apps/api/src/index.ts` and `app.ts` | Worker entry point and registration of demo routes. | Model implementation or browser UI. |
+| `apps/api/src/router.ts` | Exact paths, allowed methods, CORS preflight, cancellation, and safe HTTP errors for both entry points. | Provider-specific error interpretation or access decisions. |
 | `apps/api/src/config.ts` and `http.ts` | Parsed configuration, CORS, common response headers, and bounded JSON reading. | Chat-specific reply generation. |
 | `apps/api/src/routes.ts` | Health and mock-chat request orchestration. | A live AI endpoint or a database session. |
-| `apps/api/src/providers/` | Provider contract and deterministic mock implementation. | HTTP response construction. |
-| `packages/shared/src/` | Framework-independent API envelopes, demo contracts, and runtime validation. | React, Worker bindings, credentials, or environment access. |
+| `apps/api/src/local.ts` and `local/` | Separate local routing, loopback checks, configuration, versioned instructions, and process-local limits. | A production enable switch, authentication, or durable quotas. |
+| `apps/api/src/providers/` | Provider contract, deterministic mock, and a separately imported Gemini adapter. | HTTP response construction or browser credentials. |
+| `packages/shared/src/` | Framework-independent API envelopes, runtime/context/demo/Gemini contracts, and validation. | React, Worker bindings, credentials, or environment access. |
 
 Imports follow these directions:
 
 ```text
-web: App → chat workspace → UI components / state hook → API client
-api: Worker entry → request dispatcher → route handlers → provider
-                         ↓                    ↓
-                   HTTP utilities       configuration
+web: App → chat workspace → UI components
+                          → hooks → conversation model / API client
+api default: index.ts → app.ts → router → demo routes → mock
+api local:   local.ts → loopback checks → router → local routes → Gemini
 
 web ──→ @adaptiveai/shared ←── api
 ```
 
-The browser and Worker never import each other's source. Both use the shared package's public entry point, `index.ts`, which exports `api.ts` and `demo-chat.ts`. Shared source imports only other shared source; contracts cannot pull browser or server implementation into the opposite bundle. `tests/architecture.test.ts` checks these import boundaries with the installed TypeScript compiler. It scans production TypeScript imports, re-exports, and literal dynamic imports; this is a dependency guard, not a security sandbox.
+The browser and Worker never import each other's source. Both use the shared package's public entry point, `index.ts`, for API envelopes, runtime metadata, context limits, and chat contracts. Shared source imports only other shared source; contracts cannot pull browser or server implementation into the opposite bundle. `tests/architecture.test.ts` checks these import boundaries with the installed TypeScript compiler and follows the default Worker's dependency graph to exclude the local implementation and Gemini provider. The same tests keep reusable UI, chat models, browser transport, and provider adapters independent of higher-level modules. It scans production TypeScript imports, re-exports, and literal dynamic imports; this is a dependency guard, not a security sandbox.
 
-Keep a small number of modules with clear responsibilities. Authentication, persistence, and a real provider can add explicit boundaries when implemented; placeholder services and repositories would add indirection without behavior to verify today.
+Keep a small number of modules with clear responsibilities. Authentication and persistence can add explicit boundaries when implemented; placeholder services and repositories would add indirection without behavior to verify today.
+
+## Coding standards
+
+- Keep changes close to the feature that owns them. Put component styles next to the component. Reserve the global stylesheet for Tailwind, theme values, base styles, and shared motion preferences.
+- Use PascalCase for React component files and `use` prefixes for hooks. Keep conversation transitions and history selection independent of React, network calls, and browser storage.
+- Validate unknown input at the boundary. Export shared contracts from `@adaptiveai/shared`. Keep provider payloads, credentials, and upstream errors inside the Worker.
+- Use strict TypeScript and explicit return paths. Prefer discriminated unions for request state. Narrow unknown values before reading fields. Give any necessary lint exception a specific reason at the line it affects.
+- Place `*.test.ts` beside the implementation. Keep cross-workspace checks in `tests/architecture.test.ts` and browser journeys in `tests/e2e/`. Use synthetic data and mocked provider responses in automation.
+- Run `npm run format` to apply the repository style. Review the diff and run `npm run check` and `npm run test:e2e` before submitting a change. The same checks run in CI.
 
 ## What we are building
 
@@ -113,11 +128,11 @@ Start with text embeddings of **768 dimensions**, cosine similarity, and exact s
 
 Cloudflare burst limits are useful abuse controls, but their [rate-limit binding is approximate and location-specific](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). An atomic PostgreSQL reservation enforces the application-wide budget. Generation, embedding, validation calls, and evaluation all consume that budget. Failed calls are accounted for conservatively when provider usage is uncertain.
 
-The planned production Worker must limit body size, history, retrieved context, output tokens, concurrency, and retries. It must return explicit quota/unavailable states and use request IDs for diagnosis. Logs should contain operation metadata, latency, and error codes; raw prompts, responses, tokens, keys, and personal memory are excluded. Step 2 already enforces demo body limits and response correlation but has no provider quota or production logging subsystem. CORS allows configured frontend origins but is not authentication.
+The planned production Worker must limit body size, history, retrieved context, output tokens, concurrency, and retries. It must return explicit quota/unavailable states and use request IDs for diagnosis. Logs should contain operation metadata, latency, and error codes; raw prompts, responses, tokens, keys, and personal memory are excluded. The local implementation enforces input/context/output limits, deadlines, and process-local request starts, but has no durable account budget or production logging subsystem. CORS allows configured frontend origins but is not authentication.
 
 Only public configuration may use `VITE_*` variables. Gemini and privileged Supabase keys belong in Worker secrets. Preview deployments use separate credentials/data and exact callback/origin allowlists before integration.
 
-The [Gemini terms](https://ai.google.dev/gemini-api/terms), checked 2026-11-16, require Paid Services when making clients available to users in the EEA, Switzerland, or UK. Unpaid-service data rules also vary by location and billing status. Step 3 must resolve the intended audience and provider configuration; this repository does not enable billing or promise a globally available zero-cost live Gemini service. Use synthetic data while developing the public demo.
+The [Gemini terms](https://ai.google.dev/gemini-api/terms), checked 2026-11-17, require Paid Services when making clients available to users in the EEA, Switzerland, or UK. Unpaid-service data rules also vary by location and billing status. Completing the public portion of Step 3 requires an explicit audience and account decision; this repository does not enable billing or promise a globally available zero-cost live Gemini service. Use synthetic data while developing the demo.
 
 ## Repository and delivery boundaries
 

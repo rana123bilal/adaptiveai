@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --var DEMO_ENABLED:true",
+    "dev:gemini": "wrangler dev src/local.ts --local --ip 127.0.0.1 --port 8787 --var LOCAL_GEMINI_ENABLED:true",
     "build": "wrangler deploy --dry-run --outdir dist",
     "typecheck": "tsc -p tsconfig.json"
   },

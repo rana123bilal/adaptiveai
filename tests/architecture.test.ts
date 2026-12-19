@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript/unstable/ast';
@@ -71,11 +71,70 @@ for (const layer of ['web', 'api', 'shared'] as const) {
         const target = resolve(dirname(path), specifier);
         const allowed = local
           ? within(roots[layer], target)
-          : specifier === '@adaptiveai/shared'
-            || (layer !== 'shared' && !specifier.startsWith('@adaptiveai/'));
+          : layer !== 'shared' &&
+            (specifier === '@adaptiveai/shared' || !specifier.startsWith('@adaptiveai/'));
         if (!allowed) violations.push(`${relative(repository, path)} imports ${specifier}`);
       }
     }
-    expect(violations, 'Applications import the shared public contract; shared stays framework-independent.').toEqual([]);
+    expect(
+      violations,
+      'Applications import the shared public contract; shared stays framework-independent.',
+    ).toEqual([]);
   });
 }
+
+// Low-level modules should be usable without mounting the app or starting a Worker.
+const isolatedModules = [
+  { directory: resolve(roots.web, 'features/chat/model'), packages: ['@adaptiveai/shared'] },
+  { directory: resolve(roots.web, 'features/chat/api'), packages: ['@adaptiveai/shared'] },
+  { directory: resolve(roots.web, 'components'), packages: ['react'] },
+  { directory: resolve(roots.api, 'providers'), packages: ['@adaptiveai/shared'] },
+];
+
+for (const { directory, packages } of isolatedModules) {
+  test(`${relative(repository, directory)} stays independent of higher-level modules`, () => {
+    const violations: string[] = [];
+    for (const path of sourceFiles(directory)) {
+      for (const specifier of importsIn(path)) {
+        if (packages.includes(specifier)) continue;
+        if (specifier.startsWith('.') && within(directory, resolve(dirname(path), specifier))) continue;
+        violations.push(`${relative(repository, path)} imports ${specifier}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+}
+
+test('the production Worker dependency graph excludes the local Gemini implementation', () => {
+  const configuration = readFileSync(resolve(repository, 'apps/api/wrangler.jsonc'), 'utf8');
+  expect(configuration).toMatch(/^\s*"main"\s*:\s*"src\/index\.ts"/m);
+  const visited = new Set<string>();
+  const pending = [resolve(roots.api, 'index.ts')];
+  while (pending.length) {
+    const path = pending.pop();
+    if (!path || visited.has(path)) continue;
+    visited.add(path);
+    for (const specifier of importsIn(path)) {
+      const target =
+        specifier === '@adaptiveai/shared'
+          ? resolve(roots.shared, 'index')
+          : specifier.startsWith('.')
+            ? resolve(dirname(path), specifier.replace(/\.jsx?$/, ''))
+            : undefined;
+      if (!target) continue;
+      const source = [target, `${target}.ts`, `${target}.tsx`, resolve(target, 'index.ts')].find(
+        (candidate) => existsSync(candidate) && /\.tsx?$/.test(candidate),
+      );
+      if (!source)
+        throw new Error(`Unresolved Worker import from ${relative(repository, path)}: ${specifier}`);
+      pending.push(source);
+    }
+  }
+  const forbidden = [...visited].filter(
+    (path) =>
+      path === resolve(roots.api, 'local.ts') ||
+      within(resolve(roots.api, 'local'), path) ||
+      path === resolve(roots.api, 'providers/gemini.ts'),
+  );
+  expect(forbidden.map((path) => relative(repository, path))).toEqual([]);
+});

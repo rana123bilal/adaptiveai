@@ -1,0 +1,380 @@
+.app-outer {
+  min-height: 100dvh;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 47% 115%, rgb(25 148 173 / 76%) 0%, transparent 63%),
+    radial-gradient(ellipse at 90% 98%, rgb(36 96 113 / 65%) 0%, transparent 45%),
+    linear-gradient(165deg, #2e3032 0%, #24272b 58%, #1b353e 100%);
+}
+.app-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  width: 100%;
+  max-width: 1480px;
+  height: calc(100dvh - 48px);
+  min-height: 620px;
+  margin: 0 auto;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgb(234 244 255 / 12%);
+  border-radius: 32px;
+  background: #0a0c12;
+  box-shadow:
+    0 24px 80px rgb(1 9 15 / 20%),
+    0 1px 0 rgb(255 255 255 / 4%) inset;
+  animation: shell-enter 750ms var(--ease-out) both;
+}
+.app-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 115%, rgb(7 88 118 / 48%) 0%, rgb(8 42 62 / 25%) 40%, transparent 70%),
+    radial-gradient(ellipse at 88% 90%, rgb(12 55 76 / 12%), transparent 50%);
+}
+.skip-link {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 100;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: var(--cyan);
+  color: #062631;
+  font-weight: 600;
+  transform: translate(-50%, -150%);
+}
+.skip-link:focus {
+  transform: translate(-50%, 0);
+}
+
+/* A quiet, compact navigation rail leaves the conversation center stage. */
+.icon-rail {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 12px 24px;
+  border-right: 1px solid rgb(255 255 255 / 3%);
+  background: linear-gradient(180deg, rgb(9 10 15 / 10%), rgb(7 19 28 / 22%));
+}
+.brand-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -4px;
+}
+.brand-mark span {
+  transform: translateX(-2px);
+}
+.brand-mark i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+  position: absolute;
+  right: 6px;
+  top: 23px;
+  box-shadow: 0 0 10px rgb(71 217 255 / 24%);
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin-top: 34px;
+}
+.rail-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgb(215 236 255 / 5%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 2%);
+  color: #a8b5c3;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    transform 0.3s var(--ease-out),
+    border-color 0.2s ease;
+}
+.rail-button:hover {
+  color: #f0faff;
+  background: rgb(199 226 255 / 8%);
+  border-color: rgb(204 234 255 / 16%);
+  transform: translateY(-2px);
+}
+.rail-button:active {
+  transform: scale(0.94);
+}
+.rail-button.selected {
+  border-color: #49c3ea;
+  color: white;
+  background: linear-gradient(140deg, #3acbec, #1598c8);
+  box-shadow:
+    0 4px 18px rgb(9 130 181 / 20%),
+    0 1px 1px rgb(255 255 255 / 20%) inset;
+}
+.rail-button.selected:hover {
+  background: linear-gradient(140deg, #67dcf8, #1aa6d6);
+}
+.rail-tooltip {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  z-index: 20;
+  width: max-content;
+  padding: 7px 10px;
+  border: 1px solid #2c3b49;
+  border-radius: 7px;
+  background: #17212b;
+  color: #e8f2f7;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s var(--ease-out);
+}
+.rail-button:hover .rail-tooltip,
+.rail-button:focus-visible .rail-tooltip {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.workspace-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 80px;
+  padding: 22px 34px;
+}
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  min-width: 0;
+}
+.header-brand > span:first-child {
+  flex: 0 0 auto;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+.brand-ai {
+  color: #9dd6e8;
+}
+.header-divider {
+  flex: 0 0 auto;
+  height: 15px;
+  width: 1px;
+  background: #29313a;
+}
+.header-context {
+  max-width: 310px;
+  overflow: hidden;
+  color: #84919f;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keep the welcome screen focused on the conversation. */
+.chat-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.chat-content.is-empty {
+  align-items: center;
+  justify-content: safe center;
+  overflow: auto;
+  padding: 12px 30px 20px;
+}
+.welcome {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 660px;
+  text-align: center;
+}
+.welcome-copy {
+  animation: rise-in 750ms 80ms var(--ease-out) both;
+}
+.welcome h1 {
+  margin: 24px 0 0;
+  color: #f0f4fa;
+  font-size: clamp(30px, 3vw, 39px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -1.5px;
+}
+
+/* A fixed composer and independently scrolling transcript keep long chats usable. */
+.chat-content.has-messages {
+  padding: 0 30px 24px;
+}
+
+@keyframes shell-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-height: 820px) and (min-width: 701px) {
+  .is-empty .orb-scene {
+    width: 145px;
+    height: 145px;
+  }
+  .workspace-header {
+    min-height: 67px;
+    padding-top: 17px;
+    padding-bottom: 17px;
+  }
+  .welcome h1 {
+    font-size: 33px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .workspace-header {
+    padding-left: 27px;
+    padding-right: 27px;
+  }
+}
+
+@media (max-height: 760px) and (min-width: 701px) {
+  .is-empty .orb-scene {
+    width: 120px;
+    height: 120px;
+  }
+  .welcome h1 {
+    font-size: 31px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-outer {
+    padding: 0;
+    background: #0a1018;
+  }
+  .app-shell {
+    grid-template-columns: 57px minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 580px;
+    border: 0;
+    border-radius: 0;
+  }
+  .icon-rail {
+    padding: 21px 7px 22px;
+    border-right-color: rgb(193 230 255 / 5%);
+  }
+  .brand-mark {
+    width: 35px;
+    height: 35px;
+    font-size: 24px;
+  }
+  .brand-mark i {
+    right: 2px;
+    top: 20px;
+    height: 4px;
+    width: 4px;
+  }
+  .rail-group {
+    margin-top: 27px;
+    gap: 14px;
+  }
+  .rail-button {
+    width: 36px;
+    height: 36px;
+  }
+  .rail-button > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .rail-tooltip {
+    display: none;
+  }
+  .workspace-header {
+    min-height: 72px;
+    gap: 10px;
+    padding: 18px 19px;
+  }
+  .header-brand {
+    gap: 12px;
+  }
+  .header-brand > span:first-child {
+    font-size: 15px;
+  }
+  .header-context {
+    font-size: 11px;
+  }
+  .chat-content.is-empty {
+    justify-content: flex-start;
+    padding: 14px 19px 25px;
+  }
+  .welcome {
+    margin-top: auto;
+    padding-top: 5px;
+  }
+  .welcome .orb-scene {
+    width: 154px;
+    height: 154px;
+  }
+  .welcome h1 {
+    font-size: clamp(26px, 6vw, 34px);
+    letter-spacing: -0.9px;
+  }
+  .chat-content.has-messages {
+    padding: 0 14px 17px;
+  }
+}
+
+@media (max-width: 380px) {
+  .workspace-header {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .chat-content.is-empty {
+    padding-left: 13px;
+    padding-right: 13px;
+  }
+  .welcome .orb-scene {
+    width: 135px;
+    height: 135px;
+  }
+  .welcome h1 {
+    font-size: 25px;
+  }
+}
