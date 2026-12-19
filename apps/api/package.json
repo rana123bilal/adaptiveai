@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --var DEMO_ENABLED:true",
     "dev:gemini": "wrangler dev src/local.ts --local --ip 127.0.0.1 --port 8787 --var LOCAL_GEMINI_ENABLED:true",
-    "build": "wrangler deploy --dry-run --outdir dist",
+    "build": "wrangler deploy --dry-run --outdir dist && wrangler deploy --config wrangler.hosted.jsonc --dry-run --outdir dist/hosted",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": { "@adaptiveai/shared": "0.1.0" },

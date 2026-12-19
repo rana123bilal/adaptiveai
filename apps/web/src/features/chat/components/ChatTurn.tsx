@@ -82,18 +82,22 @@ export function ChatTurn({ turn, busy, signedIn, onRetry }: ChatTurnProps) {
           <div>
             <p role={turn.status === 'failed' ? 'alert' : 'status'}>
               {turn.status === 'cancelled' ? 'Response stopped.' : turn.error}
-              {signedIn && ' We couldn’t confirm whether this exchange was saved.'}
+              {signedIn &&
+                turn.status === 'cancelled' &&
+                ' We couldn’t confirm whether this exchange was saved.'}
             </p>
-            <button
-              type="button"
-              className="retry-button"
-              onClick={onRetry}
-              disabled={busy}
-              aria-label="Retry response"
-            >
-              <Icon name="retry" size={14} />
-              Try again
-            </button>
+            {(turn.status === 'cancelled' || turn.retryable !== false) && (
+              <button
+                type="button"
+                className="retry-button"
+                onClick={onRetry}
+                disabled={busy}
+                aria-label="Retry response"
+              >
+                <Icon name="retry" size={14} />
+                Try again
+              </button>
+            )}
           </div>
         </div>
       )}

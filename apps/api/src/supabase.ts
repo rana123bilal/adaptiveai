@@ -19,7 +19,7 @@ export type RpcRequest = {
   params: Record<string, string | number | boolean | null>;
 } & (
   | { name: 'history_list' | 'history_messages' | 'history_rename' | 'history_delete'; writeKey?: never }
-  | { name: 'history_prepare' | 'history_append'; writeKey: string }
+  | { name: 'history_prepare' | 'history_append' | 'gemini_reserve'; writeKey: string }
 );
 
 /** Bound both the response headers and body. Never follow redirects with credentials. */

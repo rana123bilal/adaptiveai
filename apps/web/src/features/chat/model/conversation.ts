@@ -2,7 +2,7 @@
 export type TurnState =
   | { status: 'sending' }
   | { status: 'completed'; response: string; truncated?: boolean; sequence?: number }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; error: string; retryable?: boolean }
   | { status: 'cancelled' };
 
 export type Turn = { id: string; content: string } & TurnState;

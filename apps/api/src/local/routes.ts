@@ -5,8 +5,8 @@ import {
   MAX_GEMINI_BODY_BYTES,
   parseGeminiChatRequest,
 } from '@adaptiveai/shared';
-import { type HttpContext, RequestError, readJson } from '../http';
-import { GeminiChatProvider, GeminiProviderError } from '../providers/gemini';
+import { generateGeminiReply } from '../gemini';
+import { type HttpContext, readJson } from '../http';
 import type { ChatGenerationInput } from '../providers/provider';
 import type { LocalConfig } from './config';
 import { LOCAL_SYSTEM_INSTRUCTIONS_V3 } from './instructions';
@@ -63,12 +63,7 @@ export async function generateLocalReply(
 ) {
   const release = limiter.acquire();
   try {
-    const provider = new GeminiChatProvider(config.apiKey, config.model);
-    const result = await provider.generate({ ...input, instructions: LOCAL_SYSTEM_INSTRUCTIONS_V3 });
-    return { ...result, model: provider.model };
-  } catch (error) {
-    if (error instanceof GeminiProviderError) throw new RequestError(error.status, error.code, error.message);
-    throw error;
+    return await generateGeminiReply(input, config.apiKey, LOCAL_SYSTEM_INSTRUCTIONS_V3);
   } finally {
     release();
   }

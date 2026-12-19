@@ -122,7 +122,10 @@ export function AccountMenu({ auth }: { auth: AuthController }) {
                 if (typeof email === 'string') auth.signIn(email.trim());
               }}
             >
-              <p>We’ll email you a one-time link. Open it in this browser to sign in or create an account.</p>
+              <p>
+                Sign-in is reserved for the project owner. Visitors can try the demo without an account. Open
+                your email link in this browser.
+              </p>
               <label htmlFor="account-email">Email address</label>
               <input
                 ref={emailInput}

@@ -21,6 +21,7 @@ export interface SaveMessageRequest {
   clientRequestId: string;
   content: string;
   create: boolean;
+  acceptGemini?: true;
 }
 
 /** One committed user/assistant pair. The ID is stable across retries. */
@@ -46,7 +47,8 @@ export interface PreparedTurn {
 export function parseSaveMessageRequest(value: unknown): RequestValidation<SaveMessageRequest> {
   if (
     !isRecord(value) ||
-    !hasOnlyKeys(value, ['clientRequestId', 'content', 'create']) ||
+    !hasOnlyKeys(value, ['clientRequestId', 'content', 'create', 'acceptGemini']) ||
+    ('acceptGemini' in value && value.acceptGemini !== true) ||
     !isUuid(value.clientRequestId) ||
     typeof value.create !== 'boolean'
   ) {
@@ -56,7 +58,9 @@ export function parseSaveMessageRequest(value: unknown): RequestValidation<SaveM
   if (!content || content.includes('\0') || /\p{Cs}/u.test(content)) {
     return { success: false, message: 'Use between 1 and 4,000 characters.' };
   }
-  return { success: true, data: { clientRequestId: value.clientRequestId, content, create: value.create } };
+  const data: SaveMessageRequest = { clientRequestId: value.clientRequestId, content, create: value.create };
+  if (Object.hasOwn(value, 'acceptGemini') && value.acceptGemini === true) data.acceptGemini = true;
+  return { success: true, data };
 }
 
 export function parseRenameConversation(value: unknown): RequestValidation<{ title: string }> {

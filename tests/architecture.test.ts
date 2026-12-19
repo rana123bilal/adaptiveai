@@ -109,11 +109,9 @@ for (const { directory, packages } of isolatedModules) {
   });
 }
 
-test('the production Worker dependency graph excludes the local Gemini implementation', () => {
-  const configuration = readFileSync(resolve(repository, 'apps/api/wrangler.jsonc'), 'utf8');
-  expect(configuration).toMatch(/^\s*"main"\s*:\s*"src\/index\.ts"/m);
+function workerImports(entry: string): Set<string> {
   const visited = new Set<string>();
-  const pending = [resolve(roots.api, 'index.ts')];
+  const pending = [resolve(roots.api, entry)];
   while (pending.length) {
     const path = pending.pop();
     if (!path || visited.has(path)) continue;
@@ -134,11 +132,24 @@ test('the production Worker dependency graph excludes the local Gemini implement
       pending.push(source);
     }
   }
-  const forbidden = [...visited].filter(
-    (path) =>
-      path === resolve(roots.api, 'local.ts') ||
-      within(resolve(roots.api, 'local'), path) ||
-      path === resolve(roots.api, 'providers/gemini.ts'),
+  return visited;
+}
+
+test('the default Worker stays mock-only', () => {
+  const configuration = readFileSync(resolve(repository, 'apps/api/wrangler.jsonc'), 'utf8');
+  expect(configuration).toMatch(/^\s*"main"\s*:\s*"src\/index\.ts"/m);
+  const visited = workerImports('index.ts');
+  expect(visited.has(resolve(roots.api, 'providers/gemini.ts'))).toBe(false);
+});
+
+test.each([
+  ['index.ts', 'local'],
+  ['index.ts', 'hosted'],
+  ['hosted.ts', 'local'],
+  ['local.ts', 'hosted'],
+])('%s cannot import the %s Worker', (entry, other) => {
+  const forbidden = [...workerImports(entry)].filter(
+    (path) => path === resolve(roots.api, `${other}.ts`) || within(resolve(roots.api, other), path),
   );
   expect(forbidden.map((path) => relative(repository, path))).toEqual([]);
 });

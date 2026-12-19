@@ -6,6 +6,7 @@ import type { HistoryClient } from './api/historyClient';
 import { ChatComposer } from './components/ChatComposer';
 import { ChatTranscript } from './components/ChatTranscript';
 import { ConversationDrawer } from './components/ConversationDrawer';
+import { GeminiConsent } from './components/GeminiConsent';
 import { HistoryStatus } from './components/HistoryStatus';
 import { useChat } from './hooks/useChat';
 import { useChatRuntime } from './hooks/useChatRuntime';
@@ -17,7 +18,7 @@ interface ChatWorkspaceProps {
 }
 
 export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
-  const { connection, retryConnection } = useChatRuntime();
+  const { connection, retryConnection } = useChatRuntime(Boolean(history));
   const runtime = connection.status === 'ready' ? connection.runtime : null;
   const chat = useChat(runtime, history);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -147,6 +148,14 @@ export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
         </section>
       </div>
 
+      {chat.needsConsent && (
+        <GeminiConsent
+          onDecision={(accept) => {
+            chat.resolveConsent(accept);
+            composer.current?.focus();
+          }}
+        />
+      )}
       <ConversationDrawer
         dialogRef={drawer}
         conversations={chat.conversations}

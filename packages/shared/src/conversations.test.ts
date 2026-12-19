@@ -46,6 +46,18 @@ describe('conversation contracts', () => {
     }
   });
 
+  it('retains explicit Gemini consent without inferring it from truthy or inherited values', () => {
+    expect(parseSaveMessageRequest({ ...ask, acceptGemini: true })).toEqual({
+      success: true,
+      data: { ...ask, content: 'Hello', acceptGemini: true },
+    });
+    for (const acceptGemini of [false, undefined, null, 1, 'true', {}]) {
+      expect(parseSaveMessageRequest({ ...ask, acceptGemini }).success).toBe(false);
+    }
+    const inherited = Object.assign(Object.create({ acceptGemini: true }), ask);
+    expect(parseSaveMessageRequest(inherited)).toEqual({ success: true, data: { ...ask, content: 'Hello' } });
+  });
+
   it('preserves timestamp precision and requires the next cursor to match the page boundary', () => {
     expect(isHistoryTimestamp('2026-02-31T12:15:00Z')).toBe(false);
     expect(parseSaveMessageRequest({ ...ask, content: '\ud800' }).success).toBe(false);

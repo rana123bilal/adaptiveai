@@ -43,7 +43,7 @@ function createReply(content: string): string {
     return 'AdaptiveAI is designed to remember useful information through a careful review loop.\n\n1. You submit a correction or preference.\n2. It is validated and approved.\n3. The approved information becomes private memory.\n4. Relevant memory is retrieved to help with future answers.\n\nThis demo does not store long-term memory or change model weights. For now, it lets you try the conversation experience.';
   }
   if (/\b(architectur\w*|stack|built|build|technolog\w*|cloudflare|supabase|react|gemini)\b/.test(question)) {
-    return 'AdaptiveAI has three main parts.\n\n• React, TypeScript, and Tailwind power the interface.\n• A Cloudflare Worker validates messages and returns scripted replies in this demo. A separate local Worker can call Gemini.\n• Supabase handles optional email sign-in. Signed-in users can save conversation history in PostgreSQL when configured.\n\nThis demo sends no messages to Gemini.';
+    return 'AdaptiveAI has three main parts.\n\n• React, TypeScript, and Tailwind power the interface.\n• A Cloudflare Worker validates messages and returns scripted replies in this demo. A separate local Worker or eligible signed-in chat can use Gemini.\n• Supabase handles optional email sign-in. Signed-in users can save conversation history in PostgreSQL when configured.\n\nThis demo sends no messages to Gemini.';
   }
   if (/\b(evaluat\w*|measur\w*|improv\w*|benchmark\w*|accurac\w*)\b/.test(question)) {
     return 'Improvement needs a fair comparison. The evaluation plan runs the same held-out questions twice: once without long-term memory, and once with approved memory.\n\nWe will compare task success, retrieval quality, latency, and failures while keeping the model and settings consistent.\n\nNo evaluation results exist yet. This response is a scripted preview of how AdaptiveAI will explain its work.';
@@ -55,7 +55,7 @@ function createReply(content: string): string {
     return 'Welcome to AdaptiveAI. This demo uses scripted replies.\n\nAsk about the architecture, how memory will work, or how we plan to measure improvement.';
   }
   if (/\b(help|can you|capabilit\w*|demo|test|cancel|retry)\b/.test(question)) {
-    return 'This demo has scripted answers to three starter questions.\n\n• How will AdaptiveAI remember a correction?\n• How does the architecture work?\n• How will you measure improvement?\n\nLive Gemini chat runs in a separate local mode.';
+    return 'This demo has scripted answers to three starter questions.\n\n• How will AdaptiveAI remember a correction?\n• How does the architecture work?\n• How will you measure improvement?\n\nLive Gemini chat is available in local mode or for eligible signed-in users when enabled.';
   }
   return 'This demo uses scripted replies. Try asking “How will memory work?”, “What is the architecture?”, or “How will you measure improvement?”';
 }

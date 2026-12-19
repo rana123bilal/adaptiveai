@@ -1,18 +1,21 @@
 import { type ApiError, isMeResponse } from '@adaptiveai/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleRequest } from './app';
+import { handleHostedRequest } from './hosted/app';
 import { createLocalHandler } from './local/app';
 
 const origin = 'http://localhost:5173';
 const api = 'http://localhost/api/v1';
+const ownerId = '32cf5bc2-c9e8-486c-a217-67f5ab359c93';
 const env = {
+  GEMINI_OWNER_ID: ownerId,
   ALLOWED_ORIGINS: origin,
   SUPABASE_URL: 'https://testproject.supabase.co',
   SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test_key',
 };
 const authorization = 'Bearer synthetic.access.token';
 const user = {
-  id: '32cf5bc2-c9e8-486c-a217-67f5ab359c93',
+  id: ownerId,
   email: 'person@example.org',
   aud: 'authenticated',
   role: 'authenticated',
@@ -43,6 +46,7 @@ async function expectFailure(response: Response, status: number, code: string) {
 
 describe.each([
   { entry: 'default', handle: handleRequest, chatPath: 'demo/chat' },
+  { entry: 'hosted', handle: handleHostedRequest, chatPath: 'demo/chat' },
   { entry: 'local', handle: createLocalHandler(), chatPath: 'local/chat' },
 ])('$entry identity route', ({ handle, chatPath }) => {
   it('only forwards the bearer and configured key, returning the verified ID and email', async () => {

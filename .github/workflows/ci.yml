@@ -6,8 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      deploy_demo:
-        description: Publish the scripted demo to Cloudflare after verification
+      deploy_hosted:
+        description: Publish the owner-only Gemini Worker and guest demo after verification
         type: boolean
         default: false
 
@@ -66,7 +66,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_demo
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_hosted
     needs: [lint, verify]
     environment: production
     concurrency:
@@ -102,11 +102,11 @@ jobs:
           VITE_API_BASE_URL: ${{ env.WORKER_ORIGIN }}
           VITE_SUPABASE_URL: ${{ env.SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ env.SUPABASE_PUBLISHABLE_KEY }}
-      - name: Deploy the scripted Worker
+      - name: Deploy the hosted Worker with existing Cloudflare secrets
         working-directory: apps/api
         run: >-
-          ../../node_modules/.bin/wrangler deploy src/index.ts --name adaptiveai-api
-          --var DEMO_ENABLED:true --var "ALLOWED_ORIGINS:$PAGES_ORIGIN"
+          ../../node_modules/.bin/wrangler deploy --config wrangler.hosted.jsonc
+          --var "ALLOWED_ORIGINS:$PAGES_ORIGIN"
           --var "SUPABASE_URL:$SUPABASE_URL"
           --var "SUPABASE_PUBLISHABLE_KEY:$SUPABASE_PUBLISHABLE_KEY"
         env:

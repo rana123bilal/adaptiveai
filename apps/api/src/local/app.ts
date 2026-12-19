@@ -1,4 +1,4 @@
-import { meResponse } from '../auth';
+import { requireUser } from '../auth';
 import { conversationsResponse } from '../conversations';
 import { createHttpContext } from '../http';
 import { dispatchRequest } from '../router';
@@ -21,13 +21,14 @@ export function createLocalHandler() {
     return dispatchRequest(request, http, config.allowedOrigins, {
       health: () => localHealthResponse(config, http),
       runtime: () => localRuntimeResponse(config, http),
-      me: () => meResponse(request, config.supabase, http),
-      conversations: (id) =>
+      account: () => requireUser(request, config.supabase),
+      conversations: (account, id) =>
         conversationsResponse(
           request,
-          config,
+          account,
+          config.historyWriteKey,
           http,
-          config.available ? (input) => generateLocalReply(input, config, limiter) : undefined,
+          () => (config.available ? (input) => generateLocalReply(input, config, limiter) : undefined),
           id,
         ),
       chatPath: '/local/chat',
