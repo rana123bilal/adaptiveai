@@ -112,7 +112,9 @@ VITE_API_BASE_URL=https://adaptiveai-api.rana123bilal.workers.dev npm run build 
 
 ### Optional GitHub Actions release
 
-The [CI workflow](../.github/workflows/ci.yml) verifies pushes to `main` and pull requests without deploying. After the workflow is on `main` and the production environment is configured, an explicit manual run can publish the demo. Reuse the existing Cloudflare resources for this deployment. For a separate instance, substitute your own project and origins.
+The [CI workflow](../.github/workflows/ci.yml) runs two independent jobs for pull requests and pushes to `main`. The `lint` job checks formatting, imports and Biome rules. The `verify` job checks types, runs unit and architecture tests, builds the frontend and Worker, and runs Playwright. A lint failure leaves the build running so reviewers can see both results.
+
+Publishing requires both jobs to pass, a configured production environment, and an explicit manual run on `main`. Reuse the existing Cloudflare resources for this deployment. For a separate instance, substitute your own project and origins.
 
 1. Choose a Cloudflare account with a [workers.dev subdomain](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/). Reserve the name `adaptiveai-api` for this project. A deployment updates any existing Worker with that name.
 2. Create a [Pages Direct Upload project](https://developers.cloudflare.com/pages/get-started/direct-upload/) with production branch `main`. Copy its actual production origin, including any suffix Cloudflare assigns.
