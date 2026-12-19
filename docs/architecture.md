@@ -1,6 +1,6 @@
 # AdaptiveAI architecture
 
-Status: production architecture designed in Step 1; local mock chat implemented in Step 2; separate local Gemini integration added during Step 3. Runtime discovery, transient context, provider error handling, and local limits now extend the application shell. Authentication, persistence, public live deployment, retrieval, feedback, and evaluation below remain planned.
+The [public demo](https://adaptiveai.pages.dev/) runs on Cloudflare Pages and Workers. Live Gemini chat runs locally with bounded conversation context, provider error handling, and request limits. Authentication, persistence, hosted Gemini chat, retrieval, feedback, and evaluation remain planned.
 
 ## Current implementation boundary
 
@@ -8,7 +8,7 @@ Step 2 sends one message through `React → typed API client → POST /api/v1/de
 
 The mock route deliberately does not implement the future authenticated conversation routes. Its client request ID correlates retries and stable mock responses; it is not a durable idempotency guarantee. Cancellation stops the browser fetch and prevents stale responses from changing the conversation. It does not imply that a future external provider can always undo work already accepted. The implemented flow and UI decisions are explained in [step-2.md](step-2.md).
 
-The committed Worker configuration disables the demo. The local development command explicitly opts in, so a default Worker deployment does not accidentally publish the unauthenticated fixture. A public scripted demo would require an intentional configuration change and exact frontend origin.
+The committed Worker configuration disables the demo by default. Local development opts in explicitly. The deployed Worker enables scripted replies and allows browser requests from the exact origin `https://adaptiveai.pages.dev`. CORS controls browser access. The public route accepts unauthenticated requests and has no access to the Gemini adapter.
 
 The separate `npm run dev:gemini` command selects `apps/api/src/local.ts`. That entry only accepts loopback hosts and local allowlisted browser origins and requires an explicit local enable flag, a server-only key, and an allowlisted model. The normal deployment entry has no dependency on this local implementation or Gemini adapter. Browser runtime discovery chooses the corresponding endpoint; failures never select a different provider automatically.
 

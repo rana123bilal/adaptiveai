@@ -1,6 +1,6 @@
-# Step 3: connect a local Gemini runtime
+# Step 3 — Local Gemini chat and a public demo
 
-This milestone adds a real provider boundary to the application shell. It implements the local portion of Step 3: server-only credentials, explicit runtime discovery, bounded conversation context, and controlled provider requests. It does not complete public deployment, authentication, durable history, long-term memory, or evaluation.
+The [public demo](https://adaptiveai.pages.dev/) serves scripted answers from Cloudflare while the local Worker can generate live Gemini responses. Both use the same chat interface. The server selects the mode. Authentication, durable history, long-term memory, and evaluation remain planned.
 
 The default `npm run dev` command still starts the deterministic mock. `npm run dev:gemini` selects a separate loopback-only Worker entry point. Normal builds and deployment continue to use the default entry, whose dependency graph excludes the local handler and Gemini implementation. A browser cannot select a live provider by changing a request field.
 
@@ -79,8 +79,17 @@ Run `npm run check` and `npm run test:e2e`. No automated test requires a real ke
 
 Passing these tests validates the application's behavior around a provider; it does not prove live account access, real-model answer quality, tenant isolation, or measured improvement.
 
-## What remains before a public launch
+## Public release checks
 
-The [manual Cloudflare workflow](setup.md#publishing-the-scripted-demo) can publish the scripted demo independently of a developer's laptop. It only bundles the default Worker. A hosted Gemini version still needs verified identity, ownership checks, durable idempotency and shared budgets, and Cloudflare and Supabase configuration.
+The [dashboard deployment](setup.md#publishing-the-scripted-demo) serves the frontend on Pages and the default API on Workers. The first release passed these checks in Chrome.
 
-The free-service decision also remains explicit. Current Gemini terms require Paid Services for clients made available to users in the EEA, Switzerland, or UK; a listed free model does not remove that condition. This project enables no billing and does not claim that worldwide public Gemini access is free. Resolve the intended audience and account eligibility before exposing a live endpoint. A clearly labeled scripted public demo remains an option while those requirements are unresolved. [Gemini terms, checked 2026-11-17](https://ai.google.dev/gemini-api/terms).
+- The public health endpoint reported `ok` and runtime discovery reported `mock` with `available: true`.
+- A request to the local Gemini route on the public Worker returned `NOT_FOUND`.
+- **Memory** returned a scripted reply. Refreshing cleared the conversation.
+- **Architecture** returned a scripted reply in a fresh Incognito window without a Cloudflare login.
+
+## What remains for public Gemini chat
+
+Hosted Gemini chat still needs verified identity, ownership checks, durable idempotency, shared budgets, and Supabase configuration.
+
+Google requires Paid Services for Gemini API clients made available to users in the EEA, Switzerland, or UK. Resolve the intended audience and account eligibility before exposing a live endpoint. [Gemini terms](https://ai.google.dev/gemini-api/terms).

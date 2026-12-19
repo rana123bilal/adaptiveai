@@ -1,6 +1,6 @@
 # Local setup and deployment preparation
 
-Mock chat runs without credentials. Local Gemini chat needs a server-only key. A manual GitHub Actions workflow can publish the scripted demo after you configure Cloudflare. The repository does not provision cloud accounts or a database.
+The [public scripted demo](https://adaptiveai.pages.dev/) runs on Cloudflare. Local mock chat runs without credentials. Local Gemini chat needs a server-only key. The repository does not provision cloud accounts or a database.
 
 ## Prerequisites and commands
 
@@ -88,13 +88,29 @@ Hosting constraints checked 2026-11-16; Gemini model, pricing, quota rules, and 
 
 Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [Supabase pricing](https://supabase.com/pricing), [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite), [Gemini rate limits](https://aistudio.google.com/docs/rate-limits), [Gemini terms](https://ai.google.dev/gemini-api/terms).
 
-Before completing the public portion of Step 3, resolve the intended audience and account eligibility under the provider's terms. The project currently enables no billing or public live endpoint. A clearly labeled scripted public demo remains an option while a zero-cost live launch is unresolved.
+Before enabling public Gemini chat, resolve the intended audience and account eligibility under the provider's terms. The current public deployment serves labeled scripted replies and has no Gemini credentials.
 
 Google's unpaid-service data-use terms and regional exceptions also affect what may be sent to the provider. Tenant isolation in our database does not mean prompts stay inside our database. The app must explain that chosen conversation context and memory are sent to the AI provider. Use synthetic, non-sensitive content in the portfolio demo and settle the actual deployed account's data handling before collecting real personal memory.
 
 ## Publishing the scripted demo
 
-The [CI workflow](../.github/workflows/ci.yml) verifies pushes to `main` and pull requests without deploying. Publishing requires an explicit manual run on `main`. The demo uses scripted replies and needs no Gemini or Supabase credentials.
+The first release used the Cloudflare dashboard. The demo needs no Gemini or Supabase credentials. Use only the compiled public files for each service.
+
+### Dashboard release
+
+1. Run `npm run check` and `npm run test:e2e` from the repository root.
+2. Set the Worker text variables `DEMO_ENABLED=true` and `ALLOWED_ORIGINS=https://adaptiveai.pages.dev` on `adaptiveai-api`. In its code editor, deploy the contents of `apps/api/dist/index.js` from the default Worker build. Exclude source maps, the local entry, and all configuration files.
+3. Check that the [public runtime](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) reports `mock` and `available: true`. Build the web workspace for the public Worker with the command below.
+
+```sh
+VITE_API_BASE_URL=https://adaptiveai-api.rana123bilal.workers.dev npm run build --workspace @adaptiveai/web
+```
+
+4. Upload only `apps/web/dist` to the `adaptiveai` Pages project. Verify the [production URL](https://adaptiveai.pages.dev/) in a signed-out window. The chat should show **Demo replies** and the **Architecture** starter should return a scripted response.
+
+### Optional GitHub Actions release
+
+The [CI workflow](../.github/workflows/ci.yml) verifies pushes to `main` and pull requests without deploying. After the workflow is on `main` and the production environment is configured, an explicit manual run can publish the demo. Reuse the existing Cloudflare resources for this deployment. For a separate instance, substitute your own project and origins.
 
 1. Choose a Cloudflare account with a [workers.dev subdomain](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/). Reserve the name `adaptiveai-api` for this project. A deployment updates any existing Worker with that name.
 2. Create a [Pages Direct Upload project](https://developers.cloudflare.com/pages/get-started/direct-upload/) with production branch `main`. Copy its actual production origin, including any suffix Cloudflare assigns.

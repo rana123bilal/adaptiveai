@@ -2,7 +2,11 @@
 
 A full-stack portfolio project exploring how validated, private memory can improve an assistant's answers. “Self-improving” means retrieval-augmented memory and reviewed feedback. The project does not retrain model weights.
 
-**Step 3 is in progress.** Local Gemini chat supports follow-up questions, cancellation, and retry. The default mode uses scripted replies without credentials. A manual GitHub Actions workflow can deploy that demo to Cloudflare once hosting is configured. Public Gemini access, authentication, persistent history, memory, and evaluation remain planned.
+**[Open the public demo](https://adaptiveai.pages.dev/)** · [Check API health](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/health)
+
+Try **Architecture**, **Memory**, or **Evaluation**. Cloudflare Pages serves the interface and a Cloudflare Worker returns scripted replies. Anyone can try the demo without signing in. Chats clear on refresh.
+
+**Local Gemini chat** supports live answers, follow-up questions, cancellation, and retry. Run `npm run dev:gemini` with a server-only key. Public Gemini access, authentication, persistent history, memory, and evaluation remain planned.
 
 ## Start locally
 
@@ -23,7 +27,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`check` runs strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Automated tests never call Google. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. [Publishing the scripted demo](docs/setup.md#publishing-the-scripted-demo) requires a manual run on `main`.
+`check` runs strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Automated tests never call Google. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [release instructions](docs/setup.md#publishing-the-scripted-demo) for the dashboard deployment and optional manual workflow.
 
 ## Design in one minute
 
@@ -98,4 +102,4 @@ Sources: [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash
 
 ## Immediate next milestone
 
-Configure Cloudflare Pages and Workers, publish the scripted demo, and verify it from a browser. For public Gemini chat, resolve the audience and provider requirements, then test verified identity, request ownership, retry recovery, and shared usage limits before enabling live requests.
+Add Supabase sign-in and private conversation history. Before enabling public Gemini chat, resolve audience and provider requirements, then test identity, ownership, retry recovery, and shared usage limits.

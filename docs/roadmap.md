@@ -2,7 +2,7 @@
 
 Keep each milestone small enough to explain and demonstrate. Every README claim should describe behavior that is implemented and verified.
 
-Current implementation: Steps 1 and 2, plus the local integration portion of Step 3. The default command runs mock chat; an explicit local command uses the Gemini adapter with a server-only key and bounded transient history. Automated tests use fake provider responses. The public deployment milestone remains incomplete. See the [Step 2 walkthrough](step-2.md) for the application shell and [Step 3 walkthrough](step-3.md) for the local provider boundary.
+Steps 1 and 2 established the architecture and chat workspace. Step 3 delivered local Gemini chat and a [public scripted demo](https://adaptiveai.pages.dev/). See the [Step 2 walkthrough](step-2.md) for the application shell and [Step 3 walkthrough](step-3.md) for provider integration and release checks.
 
 | Step | Work | Done when |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Basic security starts before the first public AI request. Step 6 expands it; it 
 
 - Implemented local boundary: separate loopback-only entry point, explicit runtime discovery, Gemini adapter, bounded browser context, provider deadlines, and local request limits. A missing key or provider failure is visible; the app does not silently substitute a mock answer.
 - Verification boundary: unit tests replace provider fetches; browser tests use synthetic Gemini responses and the real mock Worker. A live smoke test requires a configured eligible project and is separate from CI.
-- The [manual deployment workflow](setup.md#publishing-the-scripted-demo) targets Cloudflare Pages and Workers. The scripted demo still requires cloud configuration and a verified public release.
+- The scripted demo was published through the Cloudflare dashboard and verified in a signed-out browser. The [manual deployment workflow](setup.md#publishing-the-scripted-demo) requires separate GitHub environment configuration.
 - Hosted Gemini chat requires an eligible audience, verified identity and ownership, durable idempotency, and project-wide quota reservations. Process-local limits cannot protect a shared account.
 - Persistent conversation history, approved memory, and evaluation remain later work. Browser-supplied context is temporary prompt input, not a trusted database record.
 

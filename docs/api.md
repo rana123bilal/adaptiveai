@@ -1,6 +1,6 @@
 # AdaptiveAI API design
 
-Status: Step 3 local integration. Health, runtime discovery, and mock demo chat are implemented in the default Worker. A separate loopback-only entry point serves local Gemini chat. The authenticated conversation, memory, feedback, and evaluation routes remain planned. Unknown routes return `404`; the local route is not an authenticated production API.
+The [public Worker](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) serves health, runtime discovery, and scripted demo chat. A separate loopback-only entry point serves local Gemini chat. The authenticated conversation, memory, feedback, and evaluation routes remain planned. Unknown routes, including `/local/chat` on the public Worker, return `404`.
 
 Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by the Supabase SDK rather than a duplicate `/login` API.
 
