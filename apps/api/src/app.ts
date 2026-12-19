@@ -1,3 +1,4 @@
+import { meResponse } from './auth';
 import { type Env, readConfig } from './config';
 import { createHttpContext } from './http';
 import { dispatchRequest } from './router';
@@ -8,8 +9,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   const config = readConfig(env);
   const http = createHttpContext(request);
   return dispatchRequest(request, http, config.allowedOrigins, {
-    health: () => healthResponse(http),
+    health: () => healthResponse(config, http),
     runtime: () => runtimeResponse(config, http),
+    me: () => meResponse(request, config.supabase, http),
     chatPath: '/demo/chat',
     chat: () => demoChatResponse(request, config, http),
   });

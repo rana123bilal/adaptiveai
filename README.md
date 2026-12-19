@@ -6,7 +6,9 @@ A full-stack portfolio project exploring how validated, private memory can impro
 
 Try **Architecture**, **Memory**, or **Evaluation**. Cloudflare Pages serves the interface and a Cloudflare Worker returns scripted replies. Anyone can try the demo without signing in. Chats clear on refresh.
 
-**Local Gemini chat** supports live answers, follow-up questions, cancellation, and retry. Run `npm run dev:gemini` with a server-only key. Public Gemini access, authentication, persistent history, memory, and evaluation remain planned.
+**Local Gemini chat** supports live answers, follow-up questions, cancellation, and retry. Run `npm run dev:gemini` with a server-only key. Public Gemini access, persistent history, memory, and evaluation remain planned.
+
+**Email sign-in** uses Supabase one-time links. The Worker verifies the session before returning an account. The built-in mail service supports project team members only. See [email setup and testing](docs/step-4.md) for public delivery requirements.
 
 ## Start locally
 
@@ -27,7 +29,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`check` runs Biome, strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Automated tests never call Google. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [coding standards](docs/architecture.md#coding-standards) and [release instructions](docs/setup.md#publishing-the-scripted-demo).
+`check` runs Biome, strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Auth tests simulate link delivery, session restoration, account verification and cross-tab sign-in. Automated tests never call Google or send email. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [coding standards](docs/architecture.md#coding-standards) and [release instructions](docs/setup.md#publishing-the-scripted-demo).
 
 ## Design in one minute
 
@@ -72,12 +74,14 @@ The planned learning loop is **feedback → validation → approval → embeddin
 6. [Milestones](docs/roadmap.md) — what to build next and how to know it works.
 7. [Step 2 walkthrough](docs/step-2.md) — trace a message, understand request states, and inspect error-recovery tests.
 8. [Step 3 local integration](docs/step-3.md) — server-only credentials, transient context, provider limits, and deployment boundaries.
+9. [Step 4 email sign-in](docs/step-4.md) — one-time links, session verification, sign-out and email delivery.
 
 ## Repository layout
 
 ```text
 apps/web/src/
   components/            Shared visuals and WebGL rendering
+  features/auth/         Email link flow, session lifecycle and account menu
   features/chat/
     ChatWorkspace.tsx    Composes the chat screen
     components/          Chat controls, transcript, drawer and their styles
@@ -86,6 +90,7 @@ apps/web/src/
     api/                 Typed transport and response validation
 apps/api/src/
   index.ts, app.ts       Public Worker and scripted routes
+  auth.ts                Bearer verification and account response
   http.ts, router.ts     HTTP parsing, CORS, dispatch and errors
   local.ts, local/       Loopback-only Gemini entry, instructions and limits
   providers/             Provider interface, mock and Gemini adapters
@@ -97,7 +102,7 @@ scripts/                 Cloudflare target and release checks
 .github/workflows/       CI verification and manual demo release
 ```
 
-The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The schema is currently a design document; there are no applied migrations. Production authentication, tenant isolation, durable quotas, and persistence are not implemented. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.
+The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The schema is currently a design document; there are no applied migrations. The account endpoint verifies identity. Tenant isolation for stored chats, durable quotas and persistence are still pending. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.
 
 ## Free-tier deployment constraints
 
@@ -107,4 +112,4 @@ Sources: [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash
 
 ## Immediate next milestone
 
-Add Supabase sign-in and private conversation history. Before enabling public Gemini chat, resolve audience and provider requirements, then test identity, ownership, retry recovery, and shared usage limits.
+Add private conversation history for verified accounts. Before enabling public Gemini chat, resolve audience and provider requirements, then test identity, ownership, retry recovery, and shared usage limits.

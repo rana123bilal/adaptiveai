@@ -42,11 +42,15 @@ Before the first browser run, use `npx playwright install chromium`. On Linux CI
 
 Dependencies are locked by `package-lock.json`. CI and fresh clones use `npm ci`, not an unbounded package update. Failed CI runs retain Playwright HTML reports, traces, and screenshots as a `browser-failure-diagnostics` artifact for seven days. Reports contain synthetic test messages only. See [Playwright CI diagnostics](https://playwright.dev/docs/ci-intro) and [artifact configuration](https://github.com/actions/upload-artifact). The initial tests do not prove RLS, live Gemini compatibility, or production performance; those belong to their integration milestones.
 
+## Optional email sign-in
+
+Follow the [Step 4 guide](step-4.md) to enable email links, configure the three exact return addresses and test a session. The frontend and Worker use the same project and publishable key. Guest chat works without them.
+
 ## Environment ownership
 
 Nothing needs to be copied for mock mode. The checked-in Wrangler configuration sets `DEMO_ENABLED="false"`. `npm run dev:api` passes the explicit local override `--var DEMO_ENABLED:true`, so `npm run dev` and browser tests work without exposing the fixture in a default deployment. The Gemini command explicitly selects `src/local.ts` and enables its local flag; normal builds and deployment use `src/index.ts`, which cannot call Gemini. `.npmrc`, real environment files, private folders, credentials, and local database exports are ignored; environment example files contain placeholders only.
 
-| Variable | Location later | Secret? | Purpose |
+| Variable | Location | Secret? | Purpose |
 | --- | --- | --- | --- |
 | `VITE_API_BASE_URL` | `apps/web/.env.local`; Pages build configuration | No | Worker origin without `/api/v1`, e.g. `https://adaptiveai-api.<account>.workers.dev`; blank only for local proxy. |
 | `VITE_SUPABASE_URL` | Web build | No | Supabase project URL. |
@@ -55,7 +59,7 @@ Nothing needs to be copied for mock mode. The checked-in Wrangler configuration 
 | `DEMO_ENABLED` | Worker configuration | No | Set to the literal string `true` to enable the mock-only demo route. Missing or other values disable it. Never use this flag to expose a live AI provider. |
 | `LOCAL_GEMINI_ENABLED` | Local command override | No | Enables the separate local entry point only; loopback checks still apply. It is not a production enable switch. |
 | `SUPABASE_URL` | Worker configuration | No | HTTPS project URL. |
-| `SUPABASE_PUBLISHABLE_KEY` | Worker configuration | No | Used with the verified user's JWT for ordinary reads. |
+| `SUPABASE_PUBLISHABLE_KEY` | Worker configuration | No | Identifies the project on the Worker’s user verification request. |
 | `GEMINI_CHAT_MODEL` | Worker configuration | No | Local adapter allowlists `gemini-3.5-flash-lite`; inspect project access/quota before use. |
 | `GEMINI_EMBEDDING_MODEL` | Worker configuration | No | Proposed text model `gemini-embedding-001`; recheck availability at integration. |
 | `GEMINI_API_KEY` | Local `apps/api/.dev.vars`; Worker secret for a future authenticated deployment | Yes | Server-only provider access; absent from runtime responses and web builds. |
@@ -71,10 +75,10 @@ The local configuration validator checks the flag, allowlisted model, and presen
 
 1. **GitHub:** the scaffold is published at [rana123bilal/adaptiveai](https://github.com/rana123bilal/adaptiveai), with the local `origin` remote pointing there. CI runs on pushes to `main` and pull requests. Requiring CI checks through branch protection is a later repository configuration step.
 2. **Cloudflare:** create one Pages project and a separate Worker. Free service subdomains avoid buying a domain. No server on the laptop participates in serving production traffic.
-3. **Supabase:** create a PostgreSQL project, choose an appropriate region, enable pgvector through a reviewed migration, and configure GitHub OAuth. Add explicit local/production callback URLs. Use a dedicated development project or local Supabase for destructive database tests.
+3. **Supabase:** create a project, choose an appropriate region and configure email sign-in. Add explicit local and production callback URLs. Enable pgvector later through a reviewed migration. Use a dedicated development project or local Supabase for destructive database tests.
 4. **Google AI Studio:** inspect available models, project quotas, regions, and service terms. Create a key and store it as a Worker secret only when enabling the integration.
 
-GitHub OAuth is the initial authentication choice for the portfolio audience. Email/password or magic links can follow when SMTP is configured. Supabase's [default mail service](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project-team addresses and is not a public signup mail solution.
+AdaptiveAI uses passwordless email links. Configure custom SMTP before inviting public signups. Supabase's [default mail service](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project-team addresses and is not a public signup mail solution.
 
 ## Free-tier feasibility
 
@@ -96,19 +100,19 @@ Google's unpaid-service data-use terms and regional exceptions also affect what 
 
 ## Publishing the scripted demo
 
-The first release used the Cloudflare dashboard. The demo needs no Gemini or Supabase credentials. Use only the compiled public files for each service.
+The first release used the Cloudflare dashboard. The guest demo works without credentials. Email sign-in requires public Supabase configuration on both deployments. Use only the compiled public files for each service.
 
 ### Dashboard release
 
 1. Run `npm run check` and `npm run test:e2e` from the repository root.
-2. Set the Worker text variables `DEMO_ENABLED=true` and `ALLOWED_ORIGINS=https://adaptiveai.pages.dev` on `adaptiveai-api`. In its code editor, deploy the contents of `apps/api/dist/index.js` from the default Worker build. Exclude source maps, the local entry, and all configuration files.
+2. Set the Worker text variables `DEMO_ENABLED=true` and `ALLOWED_ORIGINS=https://adaptiveai.pages.dev` on `adaptiveai-api`. For account verification, also set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` and confirm their `VITE_` counterparts are in the web build environment. In its code editor, deploy the contents of `apps/api/dist/index.js` from the default Worker build. Exclude source maps, the local entry, and all configuration files.
 3. Check that the [public runtime](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) reports `mock` and `available: true`. Build the web workspace for the public Worker with the command below.
 
 ```sh
 VITE_API_BASE_URL=https://adaptiveai-api.rana123bilal.workers.dev npm run build --workspace @adaptiveai/web
 ```
 
-4. Upload only `apps/web/dist` to the `adaptiveai` Pages project. Verify the [production URL](https://adaptiveai.pages.dev/) in a signed-out window. The chat should show **Demo replies** and the **Architecture** starter should return a scripted response.
+4. Upload only `apps/web/dist` to the `adaptiveai` Pages project. Verify the [production URL](https://adaptiveai.pages.dev/) in a signed-out window. The chat should show **Demo replies** and the **Architecture** starter should return a scripted response. For an auth release, verify `/api/v1/me` returns 401 without a session and check the [email round trip](step-4.md#verify-the-boundary).
 
 ### Optional GitHub Actions release
 
@@ -125,14 +129,16 @@ Publishing requires both jobs to pass, a configured production environment, and 
 | `PAGES_PROJECT` | Variable | Direct Upload project name |
 | `PAGES_ORIGIN` | Variable | Exact `https://<assigned-site>.pages.dev` origin without a trailing slash |
 | `WORKER_ORIGIN` | Variable | `https://adaptiveai-api.<account-subdomain>.workers.dev` |
+| `SUPABASE_URL` | Variable | Hosted project origin for the Worker and browser |
+| `SUPABASE_PUBLISHABLE_KEY` | Variable | Public key beginning with `sb_publishable_` |
 | `CLOUDFLARE_ACCOUNT_ID` | Secret | Account ID shared by both deployments |
 | `CLOUDFLARE_WORKERS_API_TOKEN` | Secret | Account-level Workers Scripts Edit |
 | `CLOUDFLARE_PAGES_API_TOKEN` | Secret | Account-level Cloudflare Pages Edit |
 
-In **Actions → CI → Run workflow**, select `main` and enable **Publish the scripted demo to Cloudflare after verification**. The job checks both deployment targets against Cloudflare before publishing. The web build embeds only the public Worker origin. Wrangler deploys the default `src/index.ts` with demo mode enabled and CORS restricted to the configured Pages origin.
+In **Actions → CI → Run workflow**, select `main` and enable **Publish the scripted demo to Cloudflare after verification**. The job checks both deployment targets against Cloudflare before publishing. The web build embeds the Worker origin and the public Supabase settings. Its production content security policy limits connections to these origins and the app itself. Wrangler deploys the default `src/index.ts` with demo mode enabled and CORS restricted to the configured Pages origin.
 
-The [deployment checks](../scripts/check-demo.ts) verify the runtime, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build and API address. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
+The [deployment checks](../scripts/check-demo.ts) verify the runtime, signed-out access to `/me`, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build, API address and public Supabase configuration. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
 
 ## Future hosted Gemini chat
 
-Use an authenticated Worker route and Worker secrets. Keep `src/local.ts` on loopback. Apply reviewed, backward-compatible database migrations before publishing dependent code. Configure a Content Security Policy with the actual Supabase and Worker origins before launching authentication. Verify unauthorized requests fail and test a small authenticated request against the shared budget.
+Use an authenticated Worker route and Worker secrets. Keep `src/local.ts` on loopback. Apply reviewed, backward-compatible database migrations before publishing dependent code. Verify unauthorized requests fail and test a small authenticated request against the shared budget.

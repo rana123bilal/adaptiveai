@@ -16,6 +16,10 @@ Steps 1 and 2 established the architecture and chat workspace. Step 3 delivered 
 
 Basic security starts before the first public AI request. Step 6 expands it; it does not introduce authentication after private data or provider keys have already been exposed.
 
+## Step 4 progress
+
+[Email sign-in](step-4.md), session renewal, Worker account verification and sign-out are implemented. Public email delivery needs custom SMTP. The remaining work is durable history with PostgreSQL ownership policies and two-user isolation tests.
+
 ## Step 3 progress and remaining gates
 
 - Implemented local boundary: separate loopback-only entry point, explicit runtime discovery, Gemini adapter, bounded browser context, provider deadlines, and local request limits. A missing key or provider failure is visible; the app does not silently substitute a mock answer.

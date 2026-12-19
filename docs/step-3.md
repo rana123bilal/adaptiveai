@@ -1,6 +1,6 @@
 # Step 3 — Local Gemini chat and a public demo
 
-The [public demo](https://adaptiveai.pages.dev/) serves scripted answers from Cloudflare while the local Worker can generate live Gemini responses. Both use the same chat interface. The server selects the mode. Authentication, durable history, long-term memory, and evaluation remain planned.
+The [public demo](https://adaptiveai.pages.dev/) serves scripted answers from Cloudflare while the local Worker can generate live Gemini responses. Both use the same chat interface. The server selects the mode. Email authentication follows in [Step 4](step-4.md). Durable history, long-term memory and evaluation remain planned.
 
 The default `npm run dev` command still starts the deterministic mock. `npm run dev:gemini` selects a separate loopback-only Worker entry point. Normal builds and deployment continue to use the default entry, whose dependency graph excludes the local handler and Gemini implementation. A browser cannot select a live provider by changing a request field.
 

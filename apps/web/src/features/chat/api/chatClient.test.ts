@@ -5,7 +5,7 @@ import type {
   GeminiChatRequest,
   GeminiChatResponse,
 } from '@adaptiveai/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestChatReply, requestChatRuntime, requestDemoReply } from './chatClient';
 
 const input: DemoChatRequest = { clientRequestId: '00000000-0000-4000-8000-000000000001', content: 'Hello' };
@@ -36,12 +36,25 @@ const liveReply: GeminiChatResponse = {
   message: { ...reply.message, id: `gemini-${input.clientRequestId}` },
 };
 
+beforeEach(() => {
+  vi.stubEnv('VITE_API_BASE_URL', '');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('chat HTTP client', () => {
+  it('uses the configured Worker origin in a Pages build', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://worker.example.test/');
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(liveRuntime));
+    vi.stubGlobal('fetch', fetchMock);
+    await requestChatRuntime(new AbortController().signal);
+    expect(fetchMock).toHaveBeenCalledWith('https://worker.example.test/api/v1/runtime', expect.any(Object));
+  });
+
   it('sends a typed request and accepts a validated reply for that turn', async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(reply));
     vi.stubGlobal('fetch', fetchMock);

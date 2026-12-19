@@ -85,6 +85,10 @@ for (const layer of ['web', 'api', 'shared'] as const) {
 
 // Low-level modules should be usable without mounting the app or starting a Worker.
 const isolatedModules = [
+  {
+    directory: resolve(roots.web, 'features/auth/api'),
+    packages: ['@adaptiveai/shared', '@supabase/supabase-js'],
+  },
   { directory: resolve(roots.web, 'features/chat/model'), packages: ['@adaptiveai/shared'] },
   { directory: resolve(roots.web, 'features/chat/api'), packages: ['@adaptiveai/shared'] },
   { directory: resolve(roots.web, 'components'), packages: ['react'] },

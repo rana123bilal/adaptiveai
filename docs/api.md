@@ -10,6 +10,7 @@ Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by 
 | --- | --- | --- | --- |
 | GET, HEAD | `/health` | Public | Worker liveness; no Gemini or database call. |
 | GET, HEAD | `/runtime` | Default Worker; loopback only in local entry | Explicit mode, local availability, and model; never a provider call or secret. |
+| GET | `/me` | Supabase bearer token | Verified account ID and nullable email on either Worker entry. |
 | POST | `/demo/chat` | Demo only; no authentication | Scripted mock response when `DEMO_ENABLED="true"`; no persistence or upstream AI call. |
 | POST | `/local/chat` | Separate local entry only | Bounded transient context sent to Gemini; no authentication or persistence. Absent from the default Worker. |
 
@@ -28,6 +29,23 @@ The health payload is:
 HEAD returns the same status/headers without a body. A successful health check means the Worker can answer HTTP requests; it does not mean AI, authentication, or the database is ready. CORS supports the configured frontend origin.
 
 The local entry reports `stage: "local-gemini"`, `mode: "gemini"`, and a Gemini dependency of `configured` or `not-configured`. This describes local configuration only; it does not validate the key with Google.
+
+## Account verification
+
+Send `GET /api/v1/me` with `Authorization: Bearer <access-token>`. The Worker calls the configured Supabase project's `/auth/v1/user` endpoint with the publishable key and caller's token. It requires a non-anonymous authenticated user. A successful response contains only the verified account fields.
+
+```json
+{ "user": { "id": "fd7317a4-d6e5-4db4-b69d-fb6756947780", "email": "user@example.test" } }
+```
+
+A missing email is represented by `null`. The response has `Cache-Control: no-store`. Only this route permits the `Authorization` request header in CORS preflight. It uses the same exact browser origin allowlist as chat. A health status of `supabase: configured` only indicates that the URL and publishable key have the expected format.
+
+| Status | Error | Meaning |
+| --- | --- | --- |
+| 401 | `AUTH_REQUIRED` | Missing, invalid or rejected token. Includes a Bearer challenge. |
+| 503 | `AUTH_NOT_CONFIGURED` | Missing or invalid Worker project settings. |
+| 503 | `AUTH_UNAVAILABLE` | Supabase unavailable, response invalid or verification exceeded five seconds. |
+| 408 | `REQUEST_CANCELLED` | Client cancelled the request. |
 
 ## Runtime discovery
 
@@ -149,7 +167,6 @@ All routes below require a verified Supabase bearer token except the public synt
 
 | Method | Path | Purpose / successful response |
 | --- | --- | --- |
-| GET | `/me` | `200` minimal account/settings view; no tokens or admin metadata. |
 | PATCH | `/me/settings` | `200` update memory opt-in and other allowlisted preferences. |
 | GET | `/me/export` | `200` bounded export of the caller's records, with cursor for larger exports. |
 | DELETE | `/me` | `202` start idempotent account/data deletion; invalidate access and remove derived data. |

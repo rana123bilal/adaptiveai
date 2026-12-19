@@ -1,5 +1,5 @@
 import './ChatWorkspace.css';
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { Icon } from '../../components/Icon';
 import { Orb } from '../../components/Orb';
 import { ChatComposer } from './components/ChatComposer';
@@ -9,7 +9,7 @@ import { useChat } from './hooks/useChat';
 import { useChatRuntime } from './hooks/useChatRuntime';
 import type { Turn } from './model/conversation';
 
-export function ChatWorkspace() {
+export function ChatWorkspace({ account }: { account: ReactNode }) {
   const { connection, retryConnection } = useChatRuntime();
   const runtime = connection.status === 'ready' ? connection.runtime : null;
   const chat = useChat(runtime);
@@ -82,6 +82,7 @@ export function ChatWorkspace() {
                 </>
               )}
             </div>
+            {account}
           </header>
           <main className={`chat-content ${isEmpty ? 'is-empty' : 'has-messages'}`}>
             {isEmpty ? (

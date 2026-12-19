@@ -10,7 +10,7 @@ export interface HealthResponse {
   mode: 'mock' | 'gemini';
   dependencies: {
     gemini: 'not-configured' | 'configured';
-    supabase: 'not-configured';
+    supabase: 'not-configured' | 'configured';
   };
 }
 

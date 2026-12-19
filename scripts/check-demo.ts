@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
+// Release preflight runs before npm ci, so import the dependency-free validator directly.
+import { readSupabaseConfig } from '../packages/shared/src/supabase.ts';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -11,6 +13,8 @@ function required(name: string): string {
 const project = required('PAGES_PROJECT');
 const pages = required('PAGES_ORIGIN');
 const worker = required('WORKER_ORIGIN');
+const supabase = required('SUPABASE_URL');
+const publishableKey = required('SUPABASE_PUBLISHABLE_KEY');
 assert(/^[a-z0-9][a-z0-9-]{0,62}$/.test(project), 'Set the Pages project name.');
 assert(
   /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.pages\.dev$/.test(pages),
@@ -20,6 +24,7 @@ assert(
   /^https:\/\/adaptiveai-api\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/.test(worker),
   'Set the exact adaptiveai-api Worker origin.',
 );
+assert(readSupabaseConfig(supabase, publishableKey), 'Set the Supabase project origin and publishable key.');
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'OPTIONS';
@@ -81,6 +86,18 @@ async function checkWorker() {
   }
   const health = await (await api('health')).json();
   assert(health.status === 'ok' && health.service === 'adaptiveai-api' && health.mode === 'mock');
+  assert.equal(health.dependencies?.supabase, 'configured');
+  const signedOut = await api('me', 401);
+  assert.equal(signedOut.headers.get('cache-control'), 'no-store');
+  assert.equal(signedOut.headers.get('www-authenticate'), 'Bearer');
+  assert.equal((await signedOut.json()).error?.code, 'AUTH_REQUIRED');
+  const authOptions = await api('me', 204, {
+    method: 'OPTIONS',
+    headers: { 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization' },
+  });
+  assert.equal(authOptions.headers.get('access-control-allow-methods'), 'GET, OPTIONS');
+  assert.equal(authOptions.headers.get('access-control-allow-headers')?.toLowerCase(), 'authorization');
+  await api('me', 403, { headers: { Origin: 'https://untrusted.invalid' } });
   const model = 'adaptiveai-mock-v1';
   assert.deepEqual(await (await api('runtime')).json(), { mode: 'mock', model, available: true });
   await api('runtime', 403, { headers: { Origin: 'https://untrusted.invalid' } });
@@ -90,7 +107,7 @@ async function checkWorker() {
     headers: { 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' },
   });
   assert.match(options.headers.get('access-control-allow-methods') ?? '', /\bPOST\b/);
-  assert.match(options.headers.get('access-control-allow-headers') ?? '', /\bcontent-type\b/i);
+  assert.equal(options.headers.get('access-control-allow-headers')?.toLowerCase(), 'content-type');
   const clientRequestId = crypto.randomUUID();
   const response = await api('demo/chat', 200, {
     method: 'POST',
@@ -111,6 +128,10 @@ async function checkPages() {
   );
   const script = await (await request(pages + entry)).text();
   assert(script.includes(worker), 'The published bundle is missing the configured Worker origin.');
+  assert(
+    script.includes(supabase) && script.includes(publishableKey),
+    'The published app lacks its public Auth configuration.',
+  );
 }
 
 const stage = process.argv[2];
