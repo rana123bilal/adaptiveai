@@ -27,7 +27,7 @@ The runtime response contains only mode, availability, and model. Availability m
 1. Check the project's access and active quotas in Google AI Studio. The selected stable model is `gemini-3.5-flash-lite`, whose standard input/output currently have a free tier. Limits are project-specific, not a universal request allowance. Sources checked 2026-11-17: [model](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite), and [quota rules](https://aistudio.google.com/docs/rate-limits).
 2. Add `GEMINI_API_KEY` to the ignored `apps/api/.dev.vars` file with your local editor. The template `apps/api/.dev.vars.example` documents the variable without a real key. Keep credentials out of source, frontend environment variables, screenshots, and chat messages.
 3. Stop any running mock development servers, then run `npm run dev:gemini` from the repository root. Open `http://localhost:5173`.
-4. Verify the Gemini footer and the notice that messages and recent replies are sent to Google. A synthetic prompt can verify the configured account separately from automated tests. A successful local configuration check alone is not a verified live connection.
+4. Verify the Gemini footer and the notice that messages and recent replies are sent to Google. In a fresh chat, try “My example project is named Cedar. Reply with only the project name.” Then ask “What project name did I give you? Reply with that name in uppercase.” The expected replies are `Cedar` and `CEDAR`. Each message uses a real provider request. This checks both delivery and recent context. Refreshing clears the conversation.
 
 The command enables the local flag explicitly and binds the Worker to loopback. Do not deploy `src/local.ts`, expose the development server through a public tunnel, or treat these local controls as user authentication. No command in this setup enables billing or provisions cloud resources.
 
@@ -48,7 +48,9 @@ The command enables the local flag explicitly and binds the Worker to loopback. 
 
 The browser submits the current message and selected history. The Worker validates that input, acquires a request slot, and passes it to the provider. The adapter maps assistant history to Gemini's model role and sends the current message as a user role. The key travels only from the Worker to Google's fixed endpoint in an authentication header. The browser receives the assistant text and a finish reason, not credentials or raw provider errors.
 
-The provider uses a 1,024-token output cap and a 20-second deadline; its parser accepts exactly one response candidate. The browser allows 30 seconds for the full local chat request. Response parsing accepts bounded plain text; a token-limited answer is visibly labeled. Safety-blocked, empty, malformed, and oversized provider results become explicit errors. The application does not request tools, search, embeddings, or model training.
+The adapter sets `redirect: 'manual'` and rejects redirect responses so a second server never receives the key. With this project's [Workers compatibility date](https://developers.cloudflare.com/workers/runtime-apis/request/), `redirect: 'error'` fails before sending any request. A Node test with a mocked fetch can miss this difference. The live two-message check above exercises the Worker runtime.
+
+The provider caps output at 1,024 tokens and enforces a 20-second deadline. Its parser accepts one response candidate. The browser allows 30 seconds for the full local chat request and labels answers cut short by the token limit. Blocked, empty, malformed, and oversized responses produce explicit errors. The application does not request tools, search, embeddings, or model training.
 
 ## Temporary context is not stored memory
 
@@ -72,13 +74,13 @@ Run `npm run check` and `npm run test:e2e`. No automated test requires a real ke
 
 - Provider tests replace `fetch` and cover successful parsing, HTTP failures, blocked/empty results, limits, and cancellation/deadlines.
 - Contract and local-handler tests verify input boundaries, runtime configuration, loopback restrictions, and local limits.
-- Browser tests retain the real mock Worker flow. Gemini-mode tests supply synthetic runtime and chat responses to verify disclosure, context selection, retries, output-limit notices, and reconnect behavior.
+- Playwright starts a separate Vite server and mock Worker on loopback ports 5193 and 8793. It ignores local configuration and refuses to reuse running servers. Gemini-mode tests supply synthetic responses to verify disclosure, context selection, retries, output-limit notices, and reconnect behavior.
 - The architecture test follows the default Worker's imports and rejects dependency on the local entry, local implementation directory, or Gemini provider.
 
 Passing these tests validates the application's behavior around a provider; it does not prove live account access, real-model answer quality, tenant isolation, or measured improvement.
 
 ## What remains before a public launch
 
-The user's goal of working while the laptop is off requires hosted infrastructure, which is not provisioned by this local milestone. The next public increment needs verified identity, owned conversation records, durable idempotency and shared budgets, Cloudflare/Supabase configuration, and a tested deployment path.
+The [manual Cloudflare workflow](setup.md#publishing-the-scripted-demo) can publish the scripted demo independently of a developer's laptop. It only bundles the default Worker. A hosted Gemini version still needs verified identity, ownership checks, durable idempotency and shared budgets, and Cloudflare and Supabase configuration.
 
 The free-service decision also remains explicit. Current Gemini terms require Paid Services for clients made available to users in the EEA, Switzerland, or UK; a listed free model does not remove that condition. This project enables no billing and does not claim that worldwide public Gemini access is free. Resolve the intended audience and account eligibility before exposing a live endpoint. A clearly labeled scripted public demo remains an option while those requirements are unresolved. [Gemini terms, checked 2026-11-17](https://ai.google.dev/gemini-api/terms).

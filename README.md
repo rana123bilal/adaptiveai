@@ -2,11 +2,11 @@
 
 A full-stack portfolio project exploring how validated, private memory can improve an assistant's answers. “Self-improving” means retrieval-augmented memory and reviewed feedback. The project does not retrain model weights.
 
-**Current milestone: Step 3 in progress — local Gemini integration.** The React chat interface supports an explicit mock runtime and a separate local Gemini runtime, with conversation context, cancellation, errors, and retry. The default development command remains a deterministic mock demo. Live generation needs a configured server-only key and an eligible Gemini project. Authentication, persistent history, memory, evaluation, and public application deployment remain planned; no measured improvement is claimed.
+**Step 3 is in progress.** Local Gemini chat supports follow-up questions, cancellation, and retry. The default mode uses scripted replies without credentials. A manual GitHub Actions workflow can deploy that demo to Cloudflare once hosting is configured. Public Gemini access, authentication, persistent history, memory, and evaluation remain planned.
 
 ## Start locally
 
-Use Node.js 24 and npm. No cloud accounts or API keys are needed for this milestone.
+Use Node.js 24 and npm. The scripted demo runs without cloud accounts or API keys.
 
 ```sh
 npm ci
@@ -23,7 +23,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`check` runs strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Unit tests cover shared contracts, HTTP/provider boundaries, client transport, and dependency direction. Playwright exercises the real local mock Worker and uses deterministic browser fixtures for Gemini mode, context, and failures. It also covers cancellation, late-response isolation, keyboard focus, safe text rendering, and responsive/reduced-motion behavior on desktop and mobile Chromium. Automated tests never call Google. CI runs these checks on pushes to `main` and pull requests and preserves browser failure diagnostics; deployment automation remains future work.
+`check` runs strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Automated tests never call Google. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. [Publishing the scripted demo](docs/setup.md#publishing-the-scripted-demo) requires a manual run on `main`.
 
 ## Design in one minute
 
@@ -84,7 +84,8 @@ supabase/
 tests/e2e/              Playwright tests
 tests/architecture.test.ts  Import-boundary guard
 docs/                   Architecture and implementation plan
-.github/workflows/      CI verification
+scripts/                Cloudflare target and release checks
+.github/workflows/      CI verification and manual demo release
 ```
 
 The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The schema is currently a design document; there are no applied migrations. Production authentication, tenant isolation, durable quotas, and persistence are not implemented. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.
@@ -97,4 +98,4 @@ Sources: [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash
 
 ## Immediate next milestone
 
-Complete Step 3 by resolving the provider/account and audience constraints, adding verified identity and durable usage limits, and provisioning Pages/Workers. A configured local adapter is only part of that milestone. No public endpoint should accept live AI requests before ownership, request recovery, and shared budgets are tested.
+Configure Cloudflare Pages and Workers, publish the scripted demo, and verify it from a browser. For public Gemini chat, resolve the audience and provider requirements, then test verified identity, request ownership, retry recovery, and shared usage limits before enabling live requests.

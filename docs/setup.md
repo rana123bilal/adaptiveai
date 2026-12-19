@@ -1,6 +1,6 @@
 # Local setup and deployment preparation
 
-Status: Step 3 local integration. Mock chat runs without credentials; the separate local Gemini runtime needs a server-only key. Application hosting and database setup below remain plans. The source repository is published on GitHub; the cloud application has not been provisioned.
+Mock chat runs without credentials. Local Gemini chat needs a server-only key. A manual GitHub Actions workflow can publish the scripted demo after you configure Cloudflare. The repository does not provision cloud accounts or a database.
 
 ## Prerequisites and commands
 
@@ -34,9 +34,9 @@ The browser discovers the runtime at `/api/v1/runtime`; it shows Gemini mode and
 | `npm run test:watch` | Watch unit tests during development. |
 | `npm run build` | Compile web assets and dry-run bundle the Worker; does not publish. |
 | `npm run check` | Typecheck, unit tests, and both builds. |
-| `npm run test:e2e` | Start missing local servers and run browser tests. |
+| `npm run test:e2e` | Start isolated test servers and run browser tests. |
 
-Before the first browser run, use `npx playwright install chromium`. On Linux CI, the workflow uses `npx playwright install --with-deps chromium` to install OS dependencies too. Browser tests use a real local Worker for normal chat and demo failure scenarios. `npm run check` alone does not run browser tests.
+Before the first browser run, use `npx playwright install chromium`. On Linux CI, the workflow uses `npx playwright install --with-deps chromium` to install OS dependencies too. Playwright starts Vite on `127.0.0.1:5193` and the mock Worker on `127.0.0.1:8793`. Both ports must be free. You can leave local Gemini chat running during these tests. Run browser tests separately from `npm run check`.
 
 Dependencies are locked by `package-lock.json`. CI and fresh clones use `npm ci`, not an unbounded package update. Failed CI runs retain Playwright HTML reports, traces, and screenshots as a `browser-failure-diagnostics` artifact for seven days. Reports contain synthetic test messages only. See [Playwright CI diagnostics](https://playwright.dev/docs/ci-intro) and [artifact configuration](https://github.com/actions/upload-artifact). The initial tests do not prove RLS, live Gemini compatibility, or production performance; those belong to their integration milestones.
 
@@ -61,7 +61,9 @@ Nothing needs to be copied for mock mode. The checked-in Wrangler configuration 
 
 `VITE_*` values are compiled into public JavaScript. Changing them requires rebuilding the frontend. Supabase publishable keys are designed for client exposure; secret/service-role keys are not. New secret keys and legacy `service_role` keys need equivalent care; confirm the project's key format during integration. See [Supabase API keys](https://supabase.com/docs/guides/api/api-keys).
 
-In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. A future authenticated deployment must use Cloudflare Worker secrets, not a committed file. The local configuration validator checks the flag, allowlisted model, and presence of a nonempty key; it makes no validation request to Google. The default Worker's health remains a mock liveness check even when a key exists locally. Neither health nor runtime discovery proves provider readiness.
+In local development, `.dev.vars` belongs beside `apps/api/wrangler.jsonc`. Git ignores it. Vite restricts file serving to the web workspace and shared sources, keeping the Worker directory outside the frontend file boundary. The browser test checks this restriction using the blank template. Use Cloudflare Worker secrets for a future authenticated deployment.
+
+The local configuration validator checks the flag, allowlisted model, and presence of a nonempty key. It sends no validation request to Google. Health and runtime discovery only check application state. Verify provider access with a short, synthetic conversation.
 
 ## Accounts and cloud resources, introduced when needed
 
@@ -90,16 +92,27 @@ Before completing the public portion of Step 3, resolve the intended audience an
 
 Google's unpaid-service data-use terms and regional exceptions also affect what may be sent to the provider. Tenant isolation in our database does not mean prompts stay inside our database. The app must explain that chosen conversation context and memory are sent to the AI provider. Use synthetic, non-sensitive content in the portfolio demo and settle the actual deployed account's data handling before collecting real personal memory.
 
-## Deployment plan for Step 3
+## Publishing the scripted demo
 
-Use GitHub Actions as the single deployment authority. Create a Pages **Direct Upload** project, then deploy the successful frontend artifact with Wrangler. This avoids automatic Pages Git builds publishing code before the Actions test job completes. The production job will depend on all checks and use a protected GitHub environment with scoped Cloudflare credentials. Fork PR checks receive no production secrets. See [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/).
+The [CI workflow](../.github/workflows/ci.yml) verifies pushes to `main` and pull requests without deploying. Publishing requires an explicit manual run on `main`. The demo uses scripted replies and needs no Gemini or Supabase credentials.
 
-| Deployment | Working directory | Build artifact/configuration |
+1. Choose a Cloudflare account with a [workers.dev subdomain](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/). Reserve the name `adaptiveai-api` for this project. A deployment updates any existing Worker with that name.
+2. Create a [Pages Direct Upload project](https://developers.cloudflare.com/pages/get-started/direct-upload/) with production branch `main`. Copy its actual production origin, including any suffix Cloudflare assigns.
+3. Configure the GitHub `production` environment, restrict deployments to `main`, and set the variables and secrets below. Limit both API tokens to the chosen Cloudflare account. See [Workers CI](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [Pages CI](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/).
+
+| Environment setting | Kind | Value |
 | --- | --- | --- |
-| Pages | Repository root | Build web workspace; upload `apps/web/dist`. Set production Worker URL at build time. |
-| Worker | `apps/api` | Wrangler bundles `src/index.ts` using `wrangler.jsonc`; set exact Pages origin and Worker secrets. |
-| Database | Versioned SQL migrations | Reviewed, backward-compatible migrations before dependent code. Never reset production to apply a change. |
+| `PAGES_PROJECT` | Variable | Direct Upload project name |
+| `PAGES_ORIGIN` | Variable | Exact `https://<assigned-site>.pages.dev` origin without a trailing slash |
+| `WORKER_ORIGIN` | Variable | `https://adaptiveai-api.<account-subdomain>.workers.dev` |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret | Account ID shared by both deployments |
+| `CLOUDFLARE_WORKERS_API_TOKEN` | Secret | Account-level Workers Scripts Edit |
+| `CLOUDFLARE_PAGES_API_TOKEN` | Secret | Account-level Cloudflare Pages Edit |
 
-The Vite proxy exists only in development. Production Pages must call the Worker origin configured in `VITE_API_BASE_URL`; Worker CORS must allow the exact Pages origin. A future same-origin custom-domain route is optional. Configure a Content Security Policy with the actual Supabase/Worker origins before auth launches; the current `_headers` file supplies basic browser headers only.
+In **Actions → CI → Run workflow**, select `main` and enable **Publish the scripted demo to Cloudflare after verification**. The job checks both deployment targets against Cloudflare before publishing. The web build embeds only the public Worker origin. Wrangler deploys the default `src/index.ts` with demo mode enabled and CORS restricted to the configured Pages origin.
 
-Deploy the compatible API before a frontend depending on new routes. Smoke-test the live health endpoint, identity rejection, and a small budgeted authenticated request. Keep the previous Worker and frontend versions for rollback; use additive database changes because rolling back code does not undo a migration. No deployment workflow is enabled by the current local integration. Do not deploy the local entry point as a substitute for authenticated production routes.
+The [deployment checks](../scripts/check-demo.mjs) verify the runtime, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build and API address. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
+
+## Future hosted Gemini chat
+
+Use an authenticated Worker route and Worker secrets. Keep `src/local.ts` on loopback. Apply reviewed, backward-compatible database migrations before publishing dependent code. Configure a Content Security Policy with the actual Supabase and Worker origins before launching authentication. Verify unauthorized requests fail and test a small authenticated request against the shared budget.

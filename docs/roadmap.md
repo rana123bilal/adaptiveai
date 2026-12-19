@@ -20,7 +20,8 @@ Basic security starts before the first public AI request. Step 6 expands it; it 
 
 - Implemented local boundary: separate loopback-only entry point, explicit runtime discovery, Gemini adapter, bounded browser context, provider deadlines, and local request limits. A missing key or provider failure is visible; the app does not silently substitute a mock answer.
 - Verification boundary: unit tests replace provider fetches; browser tests use synthetic Gemini responses and the real mock Worker. A live smoke test requires a configured eligible project and is separate from CI.
-- Public launch remains pending: resolve free-service eligibility and intended audience, provision Cloudflare/Supabase, implement verified identity and ownership, and add durable idempotency and project-wide quota reservations. Process-local limits are insufficient for hosted traffic.
+- The [manual deployment workflow](setup.md#publishing-the-scripted-demo) targets Cloudflare Pages and Workers. The scripted demo still requires cloud configuration and a verified public release.
+- Hosted Gemini chat requires an eligible audience, verified identity and ownership, durable idempotency, and project-wide quota reservations. Process-local limits cannot protect a shared account.
 - Persistent conversation history, approved memory, and evaluation remain later work. Browser-supplied context is temporary prompt input, not a trusted database record.
 
 ## Step 2 teaching sequence
