@@ -18,7 +18,7 @@ Basic security starts before the first public AI request. Step 6 expands it; it 
 
 ## Step 4 progress
 
-[Email sign-in](step-4.md), session renewal, Worker account verification and sign-out are implemented. Public email delivery needs custom SMTP. The remaining work is durable history with PostgreSQL ownership policies and two-user isolation tests.
+[Email sign-in](step-4.md), session renewal, Worker account verification and sign-out are implemented. Public email delivery needs custom SMTP. [Persistent history](history.md) includes PostgreSQL ownership policies, paginated reads, rename, delete, committed retry recovery and two-account isolation tests. Account-wide export, automated hosted isolation tests and durable provider reservations remain open.
 
 ## Step 3 progress and remaining gates
 
@@ -26,7 +26,7 @@ Basic security starts before the first public AI request. Step 6 expands it; it 
 - Verification boundary: unit tests replace provider fetches; browser tests use synthetic Gemini responses and the real mock Worker. A live smoke test requires a configured eligible project and is separate from CI.
 - The scripted demo was published through the Cloudflare dashboard and verified in a signed-out browser. The [manual deployment workflow](setup.md#publishing-the-scripted-demo) requires separate GitHub environment configuration.
 - Hosted Gemini chat requires an eligible audience, verified identity and ownership, durable idempotency, and project-wide quota reservations. Process-local limits cannot protect a shared account.
-- Persistent conversation history, approved memory, and evaluation remain later work. Browser-supplied context is temporary prompt input, not a trusted database record.
+- Guest context is temporary. Signed-in history uses completed exchanges from PostgreSQL. Approved memory and evaluation remain later work.
 
 ## Step 2 teaching sequence
 

@@ -1,20 +1,22 @@
 # AdaptiveAI architecture
 
-The [public demo](https://adaptiveai.pages.dev/) runs on Cloudflare Pages and Workers. Live Gemini chat runs locally with bounded conversation context, provider error handling, and request limits. Supabase email sign-in and account verification are implemented. Persistence, hosted Gemini chat, retrieval, feedback and evaluation remain planned.
+The [public demo](https://adaptiveai.pages.dev/) runs scripted chat on Cloudflare Pages and Workers. The repository also supports local Gemini chat, Supabase email sign-in and private conversation history. Hosted Gemini, semantic retrieval, feedback and evaluation remain planned.
 
 ## Current implementation boundary
 
-Step 2 sends one message through `React → typed API client → POST /api/v1/demo/chat → mock provider`. The demo route returns deterministic text and exists only when `DEMO_ENABLED` is the literal string `true`. It accepts no identity, system prompt, model override, or arbitrary transcript. No provider credentials are used. Conversations are held in React state for the current tab and disappear on refresh.
+Guest chat sends one message through `React → typed API client → POST /api/v1/demo/chat → mock provider`. The demo route returns deterministic text only when `DEMO_ENABLED` is the literal string `true`. It accepts no identity, system prompt, model override or arbitrary transcript. Guest conversations live in React state and disappear on refresh.
 
-The mock route deliberately does not implement the future authenticated conversation routes. Its client request ID correlates retries and stable mock responses; it is not a durable idempotency guarantee. Cancellation stops the browser fetch and prevents stale responses from changing the conversation. It does not imply that a future external provider can always undo work already accepted. The implemented flow and UI decisions are explained in [step-2.md](step-2.md).
+The guest request ID correlates retries. Cancellation stops the browser fetch and prevents stale responses from changing the conversation. The [Step 2 walkthrough](step-2.md) describes the guest interface.
 
 The committed Worker configuration disables the demo by default. Local development opts in explicitly. The deployed Worker enables scripted replies and allows browser requests from the exact origin `https://adaptiveai.pages.dev`. CORS controls browser access. The public route accepts unauthenticated requests and has no access to the Gemini adapter.
 
 The separate `npm run dev:gemini` command selects `apps/api/src/local.ts`. That entry only accepts loopback hosts and local allowlisted browser origins and requires an explicit local enable flag, a server-only key, and an allowlisted model. The normal deployment entry has no dependency on this local implementation or Gemini adapter. Browser runtime discovery chooses the corresponding endpoint; failures never select a different provider automatically.
 
-Local Gemini history is a bounded set of completed browser turns, supplied as untrusted context. It is not a stored or authenticated conversation. Request limits live in one process and reset on restart; they do not fulfill the durable budgets or tenant protections in the production design. The [Step 3 walkthrough](step-3.md) explains this distinction and the remaining deployment work.
+For guests, the local Gemini route accepts a bounded set of completed browser turns as untrusted context. Request limits reset when the process restarts. The [Step 3 walkthrough](step-3.md) explains the remaining deployment work.
 
-[Step 4](step-4.md) adds an independent identity flow. Supabase handles email links and session renewal. Both Worker entry points verify account requests. The browser only sends the bearer token to the account endpoint on the Worker. Neither chat route receives it from the UI.
+[Step 4](step-4.md) adds Supabase email links and session renewal. The browser sends the bearer token only to the configured Worker’s account and conversation routes. Both entries verify the user through Supabase Auth. Switching accounts resets the workspace.
+
+[Signed-in conversations](history.md) use the Worker and PostgreSQL on both entries. The browser submits a prompt and request ID. The Worker loads recent messages for the verified owner, calls the selected provider and saves the completed pair atomically. PostgreSQL rejects stale writes and returns the original reply for committed retries. The UI offers recovery if storage fails. It never silently switches an account conversation to guest chat.
 
 ## Current module boundaries
 
@@ -23,13 +25,15 @@ Local Gemini history is a bounded set of completed browser turns, supplied as un
 | `apps/web/src/App.tsx` | Application composition. | Request handling or conversation state. |
 | `apps/web/src/features/auth/` | Email form, PKCE callback, session changes, verified account display. | Chat state or database permissions. |
 | `apps/web/src/features/chat/ChatWorkspace.tsx` and `components/` | Chat presentation, composer focus, and history dialog. | HTTP parsing or provider selection. |
-| `apps/web/src/features/chat/hooks/useChat.ts`, `model/conversation.ts`, and `model/history.ts` | Temporary conversations, bounded completed context, turn states, retries, and active-request identity. | Durable storage or authentication. |
-| `apps/web/src/features/chat/hooks/useChatRuntime.ts` and `api/chatClient.ts` | Runtime readiness, browser transport, deadlines, response validation, and safe errors. | Secrets, automatic fallback, or direct provider access. |
+| `apps/web/src/features/chat/hooks/useChat.ts`, `hooks/useConversations.ts` and `model/` | Guest and account state, history pagination, turn transitions, cancellation and retries. | Token storage or SQL. |
+| `apps/web/src/features/chat/hooks/useChatRuntime.ts` and `api/` | Runtime readiness, guest chat, authenticated history client, transport and response validation. | Secrets or direct provider access. |
 | `apps/web/src/components/` | Reusable icons and the decorative orb. | Chat state or networking. |
 | `apps/api/src/index.ts` and `app.ts` | Worker entry point and registration of demo routes. | Model implementation or browser UI. |
 | `apps/api/src/router.ts` | Exact paths, allowed methods, CORS preflight, cancellation, and safe HTTP errors for both entry points. | Provider-specific error interpretation or access decisions. |
 | `apps/api/src/config.ts` and `http.ts` | Parsed configuration, CORS, common response headers, and bounded JSON reading. | Chat-specific reply generation. |
-| `apps/api/src/auth.ts` | Verify access tokens with Supabase Auth and return a minimal account. | Session issuance, chat or privileged database access. |
+| `apps/api/src/auth.ts` and `supabase.ts` | Session verification and bounded Supabase HTTP requests. | Session issuance or provider selection. |
+| `apps/api/src/conversations.ts` | History endpoints, recent context selection and reply persistence. | Identity issuance or provider credentials. |
+| `supabase/migrations/` | Row security, grants, ownership constraints and atomic history functions. | Reply generation. |
 | `apps/api/src/routes.ts` | Health and mock-chat request orchestration. | A live AI endpoint or a database session. |
 | `apps/api/src/local.ts` and `local/` | Separate local routing, loopback checks, configuration, versioned instructions, and process-local limits. | A production enable switch, authentication, or durable quotas. |
 | `apps/api/src/providers/` | Provider contract, deterministic mock, and a separately imported Gemini adapter. | HTTP response construction or browser credentials. |
@@ -43,13 +47,14 @@ web: App → account menu / auth hook → browser auth client → Supabase Auth 
                           → hooks → conversation model / API client
 api default: index.ts → app.ts → router → demo routes → mock
 api local:   local.ts → loopback checks → router → local routes → Gemini
+api both:    router → account verification → history routes → Supabase RPCs and configured provider
 
 web ──→ @adaptiveai/shared ←── api
 ```
 
 The browser and Worker never import each other's source. Both use the shared package's public entry point, `index.ts`, for API envelopes, runtime metadata, context limits, and chat contracts. Shared source imports only other shared source; contracts cannot pull browser or server implementation into the opposite bundle. `tests/architecture.test.ts` checks these import boundaries with the installed TypeScript compiler and follows the default Worker's dependency graph to exclude the local implementation and Gemini provider. The same tests keep reusable UI, chat models, browser transport, and provider adapters independent of higher-level modules. It scans production TypeScript imports, re-exports, and literal dynamic imports; this is a dependency guard, not a security sandbox.
 
-Keep a small number of modules with clear responsibilities. Persistence can add an explicit boundary when implemented. Placeholder services and repositories would add indirection without behavior to verify today.
+The shared history contracts validate requests and responses at each HTTP boundary. Database and cross-workspace tests in `tests/` exercise the SQL and Worker together with synthetic accounts.
 
 ## Coding standards
 
@@ -66,7 +71,7 @@ AdaptiveAI is a hosted assistant that remembers useful, approved information for
 
 Conversation history and long-term memory have different jobs. History preserves what was said. Memory contains selected, validated information that may help in a different conversation. Automatically treating every message as knowledge would preserve mistakes and malicious instructions.
 
-## System boundaries
+## Target system boundaries
 
 ```mermaid
 flowchart LR
@@ -113,11 +118,11 @@ All user data starts private. The browser may contact Supabase Auth directly; ap
 
 - Ordinary history and retrieval queries forward the verified user JWT. Every exposed user table has RLS, and related rows use composite tenant foreign keys.
 - RLS ownership alone does not stop an owner from forging an assistant message or setting their own correction to approved. Table and column grants must deny those direct mutations.
-- Canonical messages, validation decisions, memory activation, quota reservations, and evaluation results use narrowly scoped server-only RPCs. Ordinary users cannot execute those functions.
-- A privileged Supabase server key bypasses RLS. The Worker-only functions therefore perform explicit ownership, relationship, state-transition, and authorization checks. Keep their search path fixed and revoke default public execution. A server key is not a substitute for these checks.
+- Signed-in users can list, read, rename and delete their own conversations. Preparing and committing messages also requires a separate Worker key. The database checks this key and the signed-in owner. No service role is needed for history.
+- Future validation decisions, memory activation, quota reservations and evaluation results need their own restricted operations. Keep their search path fixed, revoke public execution and verify authorization explicitly.
 - No endpoint accepts a tenant override. Operator privileges come from server-managed authorization, never editable user metadata.
 
-The detailed table, grant, and foreign-key design is in [database.md](database.md). These protections remain design requirements; the mock chat milestone does not claim to have implemented or tested them. See [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [database security](https://supabase.com/docs/guides/database/secure-data).
+[Database design](database.md) separates the implemented conversation policies from the planned memory and quota controls. See [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [database security](https://supabase.com/docs/guides/database/secure-data).
 
 ## Memory and validation
 
@@ -146,11 +151,12 @@ apps/web/          React application; deployable static build
 apps/api/          Worker entry point and API tests
 packages/shared/   API types shared by browser and Worker
 docs/              Architecture, API, schema, evaluation, setup
-supabase/          Future migrations and database isolation tests
+supabase/          SQL migrations and database fixtures
+tests/*.test.ts    Architecture, database and integration tests
 tests/e2e/         Playwright browser tests
 .github/workflows/ Verification now; controlled deployment later
 ```
 
 Use npm workspaces and one lockfile. Avoid adding separate microservices, a queue, or an ORM until a specific need appears. The Worker uses HTTPS database APIs/RPCs; migrations remain SQL so PostgreSQL permissions and constraints are explicit.
 
-Before a public live AI endpoint, implement verified identity, secret handling, ownership checks, input limits, and durable usage budgets. Full account/history UX can follow. CI must pass type checking, Vitest, builds, and Playwright. Later database tests must prove that two users cannot access each other's rows or bypass memory approval through direct REST calls. Evaluation uses frozen comparisons described in [evaluation.md](evaluation.md); do not advertise improvement before obtaining results.
+Public Gemini access still needs durable usage budgets. CI runs lint, type checking, Vitest, builds and Playwright. The history suite exercises access from two simulated users. Future tests must also prove clients cannot bypass memory approval. See [evaluation.md](evaluation.md) for the planned comparisons.

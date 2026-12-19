@@ -1,13 +1,13 @@
 # Step 4 — Email sign-in
 
-Supabase Auth handles identity. The browser requests a one-time email link, and the Worker decides whether a session can access the account endpoint. Guest chat stays available without an account. Signing in does not save conversations yet.
+Supabase Auth handles identity. The browser requests a one-time email link, and the Worker decides whether a session can access the account endpoint. Guest chat stays available without an account. Set up [private history](history.md) to use signed-in chat.
 
 ## Follow one sign-in
 
 1. Open **Sign in**, enter your email and select **Send sign-in link**. The browser uses [signInWithOtp](https://supabase.com/docs/reference/javascript/auth-signinwithotp). A first request can create an account. The default email contains a link.
 2. Open that link in the **same browser profile** that requested it. Another tab is fine. Supabase verifies the link and redirects to `/auth/callback`. The app clears the return URL and exchanges its one-time code with the browser's locally stored verifier. This is the [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow). A copied code alone cannot complete it in another browser.
 3. The SDK manages session storage and renewal. The app asks the Worker for [GET /api/v1/me](api.md#account-verification) with the access token. The Worker checks it against the configured project's Auth service. Only the verified ID and email reach the account menu.
-4. The app restores and rechecks the session on reload. It preserves the chat during a successful token refresh for the same account. Changing users or signing out clears messages, drafts and pending requests. **Sign out** ends this browser's session, including other tabs sharing its storage. Other devices keep their own sessions.
+4. The app restores and rechecks the session on reload. It preserves the chat during a successful token refresh for the same account. Changing users or signing out clears the local workspace, drafts and pending requests. Committed conversations stay in PostgreSQL. **Sign out** ends this browser's session, including other tabs sharing its storage. Other devices keep their own sessions.
 
 ## Configure a hosted Supabase project
 
@@ -43,4 +43,4 @@ Run `npm run dev` for scripted chat or `npm run dev:gemini` with a local Gemini 
 - A rejected session clears locally. A verification outage shows **Retry** and **Sign out**. The UI never trusts a cached email as proof of identity. Never share links, authorization headers or session data in logs or bug reports.
 - `npm run check` exercises the Worker and browser session logic with synthetic responses. `npm run test:e2e` exercises the real browser SDK on isolated servers with intercepted email and verification requests. These tests send no email.
 
-The next part of Step 4 adds PostgreSQL conversations and messages, ownership policies, and two-user isolation tests. No application tables are required for sign-in.
+Sign-in needs no application tables. The signed-in chat workspace requires the [history migration and Worker key](history.md).

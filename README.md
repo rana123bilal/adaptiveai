@@ -6,9 +6,11 @@ A full-stack portfolio project exploring how validated, private memory can impro
 
 Try **Architecture**, **Memory**, or **Evaluation**. Cloudflare Pages serves the interface and a Cloudflare Worker returns scripted replies. Anyone can try the demo without signing in. Chats clear on refresh.
 
-**Local Gemini chat** supports live answers, follow-up questions, cancellation, and retry. Run `npm run dev:gemini` with a server-only key. Public Gemini access, persistent history, memory, and evaluation remain planned.
+**Local Gemini chat** supports live answers, follow-up questions, cancellation, and retry. Run `npm run dev:gemini` with a server-only key. Public Gemini access, long-term memory and evaluation remain planned.
 
 **Email sign-in** uses Supabase one-time links. The Worker verifies the session before returning an account. The built-in mail service supports project team members only. See [email setup and testing](docs/step-4.md) for public delivery requirements.
+
+**Private conversation history** saves completed exchanges for signed-in accounts in Supabase PostgreSQL. Reopen, rename or delete chats from the sidebar. Set up [the migration and Worker key](docs/history.md) before using saved chats.
 
 ## Start locally
 
@@ -21,7 +23,7 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173) and send a message, or choose the **Architecture**, **Memory**, or **Evaluation** starter. The frontend calls the local Worker's `/api/v1/demo/chat` endpoint through Vite's development proxy. The Worker also serves [http://localhost:8787/api/v1/health](http://localhost:8787/api/v1/health).
 
-Conversations exist only in this browser tab's memory and clear on refresh. Mock mode does not contact Gemini. To try the local integration after configuring an ignored backend secret, use `npm run dev:gemini` instead. Its interface identifies Gemini and explains that messages and recent replies are sent to Google. See the [Step 3 walkthrough](docs/step-3.md) for setup, limits, and the remaining public-launch requirements.
+Guest conversations stay in this tab and clear on refresh. Mock mode does not contact Gemini. To try the local integration after configuring an ignored backend secret, use `npm run dev:gemini` instead. Its interface identifies Gemini and explains that messages and recent replies are sent to Google. See the [Step 3 walkthrough](docs/step-3.md) for setup, limits, and the remaining public-launch requirements.
 
 ```sh
 npm run check
@@ -75,6 +77,7 @@ The planned learning loop is **feedback → validation → approval → embeddin
 7. [Step 2 walkthrough](docs/step-2.md) — trace a message, understand request states, and inspect error-recovery tests.
 8. [Step 3 local integration](docs/step-3.md) — server-only credentials, transient context, provider limits, and deployment boundaries.
 9. [Step 4 email sign-in](docs/step-4.md) — one-time links, session verification, sign-out and email delivery.
+10. [Step 4 conversation history](docs/history.md) — storage, pagination, retries and owner isolation.
 
 ## Repository layout
 
@@ -91,18 +94,20 @@ apps/web/src/
 apps/api/src/
   index.ts, app.ts       Public Worker and scripted routes
   auth.ts                Bearer verification and account response
+  conversations.ts       Owner-scoped operations and server-selected context
+  supabase.ts            Bounded Supabase Auth and PostgREST requests
   http.ts, router.ts     HTTP parsing, CORS, dispatch and errors
   local.ts, local/       Loopback-only Gemini entry, instructions and limits
   providers/             Provider interface, mock and Gemini adapters
 packages/shared/src/     API contracts and runtime validation
-supabase/                Reserved for migrations and database tests
-tests/                   Architecture checks and Playwright journeys
+supabase/                SQL migration and disposable database test fixtures
+tests/                   Architecture, database, integration and browser tests
 docs/                    Architecture, setup and implementation plans
-scripts/                 Cloudflare target and release checks
+scripts/                 Local history setup and Cloudflare release checks
 .github/workflows/       CI verification and manual demo release
 ```
 
-The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The schema is currently a design document; there are no applied migrations. The account endpoint verifies identity. Tenant isolation for stored chats, durable quotas and persistence are still pending. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.
+The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The history migration enforces owner-scoped reads and restricted writes. The database tests run in disposable PostgreSQL instances. Durable provider quotas and validated memory remain planned. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.
 
 ## Free-tier deployment constraints
 
@@ -112,4 +117,4 @@ Sources: [Gemini model](https://aistudio.google.com/docs/models/gemini-3.5-flash
 
 ## Immediate next milestone
 
-Add private conversation history for verified accounts. Before enabling public Gemini chat, resolve audience and provider requirements, then test identity, ownership, retry recovery, and shared usage limits.
+Add opt-in memory and validated feedback for verified accounts. Before enabling public Gemini chat, resolve audience and provider requirements, then test identity, ownership, retry recovery, and shared usage limits.

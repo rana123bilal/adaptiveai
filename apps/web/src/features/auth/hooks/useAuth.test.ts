@@ -4,6 +4,7 @@ import { type AuthState, connectAuth } from './useAuth';
 const api = vi.hoisted(() => ({
   getBrowserAuth: vi.fn(),
   verifySession: vi.fn(),
+  requestAccountData: vi.fn(),
   requestSignInLink: vi.fn(),
 }));
 vi.mock('../api/authClient', () => api);
@@ -26,6 +27,24 @@ const auth = {
 };
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
+
+it('binds account requests to the verified owner and switches credentials only after re-verification', async () => {
+  api.requestAccountData.mockResolvedValue(new Response());
+  await mount();
+  const load = () => connection.request(account.id, '/conversations', {});
+  await load();
+  expect(api.requestAccountData).toHaveBeenCalledWith('cached', '/conversations', {});
+  notify('TOKEN_REFRESHED', { ...cached, access_token: 'fresh' });
+  await expect(load()).rejects.toThrow();
+  await flush();
+  await load();
+  expect(api.requestAccountData).toHaveBeenCalledWith('fresh', '/conversations', {});
+  api.verifySession.mockResolvedValueOnce({ user: { ...account, id: 'another' } });
+  notify('SIGNED_IN', { ...cached, access_token: 'another-user' });
+  await flush();
+  await expect(load()).rejects.toThrow();
+  expect(api.requestAccountData).toHaveBeenCalledTimes(2);
+});
 
 function mount() {
   connection = connectAuth((next) => {

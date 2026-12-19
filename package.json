@@ -14,6 +14,7 @@
     "dev": "concurrently --kill-others --names web,api \"npm run dev:web\" \"npm run dev:api\"",
     "dev:gemini": "concurrently --kill-others --names web,api \"npm run dev:web\" \"npm run dev:api:gemini\"",
     "dev:web": "npm run dev --workspace @adaptiveai/web",
+    "history:setup": "node scripts/setup-history.ts",
     "dev:api": "npm run dev --workspace @adaptiveai/api",
     "dev:api:gemini": "npm run dev:gemini --workspace @adaptiveai/api",
     "format": "biome check --write .",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@electric-sql/pglite": "0.6.3",
     "@playwright/test": "1.65.1",
     "@types/node": "^24.0.0",
     "concurrently": "10.0.7",

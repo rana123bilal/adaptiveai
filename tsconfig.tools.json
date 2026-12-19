@@ -1,6 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "allowImportingTsExtensions": true, "lib": ["ES2022", "DOM"], "types": ["node"] },
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "lib": ["ES2022", "DOM"],
+    "types": ["node", "vite/client"]
+  },
   "include": [
     "playwright.config.ts",
     "vitest.config.ts",

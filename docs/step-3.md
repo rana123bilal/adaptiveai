@@ -1,6 +1,6 @@
 # Step 3 — Local Gemini chat and a public demo
 
-The [public demo](https://adaptiveai.pages.dev/) serves scripted answers from Cloudflare while the local Worker can generate live Gemini responses. Both use the same chat interface. The server selects the mode. Email authentication follows in [Step 4](step-4.md). Durable history, long-term memory and evaluation remain planned.
+The [public demo](https://adaptiveai.pages.dev/) serves scripted answers from Cloudflare while the local Worker can generate live Gemini responses. Both use the same chat interface. The server selects the mode. [Step 4](step-4.md) adds email authentication and [private history](history.md).
 
 The default `npm run dev` command still starts the deterministic mock. `npm run dev:gemini` selects a separate loopback-only Worker entry point. Normal builds and deployment continue to use the default entry, whose dependency graph excludes the local handler and Gemini implementation. A browser cannot select a live provider by changing a request field.
 
@@ -59,7 +59,7 @@ For a follow-up message, the frontend can include at most six completed user/ass
 
 The selection belongs to one conversation and stops before the requested turn. Failed, cancelled, pending, and later turns are excluded. This matters when retrying an earlier failed turn: a later answer must not become part of that earlier request's context. New chats start with an empty context window.
 
-All conversation data still lives in React state and clears on refresh. The Worker does not store it, but Gemini mode sends the current message and selected context to Google. Browser-supplied history remains untrusted input and could be edited by its sender; it is not a canonical assistant record, a verified fact, or approved long-term memory. The authenticated production design will load owned history from PostgreSQL instead.
+Guest conversation data lives in React state and clears on refresh. Gemini mode sends the current message and selected context to Google. Browser-supplied history is untrusted. Signed-in chat loads recent context from the owner’s conversation in PostgreSQL.
 
 ## Limits, cancellation, and retry
 

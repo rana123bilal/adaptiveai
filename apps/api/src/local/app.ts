@@ -1,9 +1,10 @@
 import { meResponse } from '../auth';
+import { conversationsResponse } from '../conversations';
 import { createHttpContext } from '../http';
 import { dispatchRequest } from '../router';
 import { isLoopbackUrl, type LocalEnv, readLocalConfig } from './config';
 import { LocalRequestLimiter } from './limits';
-import { localChatResponse, localHealthResponse, localRuntimeResponse } from './routes';
+import { generateLocalReply, localChatResponse, localHealthResponse, localRuntimeResponse } from './routes';
 
 /** Each local Worker process owns one intentionally small, non-durable limiter. */
 export function createLocalHandler() {
@@ -21,6 +22,14 @@ export function createLocalHandler() {
       health: () => localHealthResponse(config, http),
       runtime: () => localRuntimeResponse(config, http),
       me: () => meResponse(request, config.supabase, http),
+      conversations: (id) =>
+        conversationsResponse(
+          request,
+          config,
+          http,
+          config.available ? (input) => generateLocalReply(input, config, limiter) : undefined,
+          id,
+        ),
       chatPath: '/local/chat',
       chat: () => localChatResponse(request, config, http, limiter),
     });

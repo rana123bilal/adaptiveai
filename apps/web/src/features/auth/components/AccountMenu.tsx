@@ -102,7 +102,7 @@ export function AccountMenu({ auth }: { auth: AuthController }) {
                 <Icon name="check" size={16} />
                 {user.email ?? 'Signed in'}
               </p>
-              <p>Chats clear when you refresh or sign out.</p>
+              <p>Completed exchanges are saved to your account. Drafts clear when you refresh or sign out.</p>
               <button type="button" className="account-submit" onClick={auth.signOut}>
                 Sign out
               </button>

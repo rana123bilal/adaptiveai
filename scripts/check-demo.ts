@@ -91,6 +91,17 @@ async function checkWorker() {
   assert.equal(signedOut.headers.get('cache-control'), 'no-store');
   assert.equal(signedOut.headers.get('www-authenticate'), 'Bearer');
   assert.equal((await signedOut.json()).error?.code, 'AUTH_REQUIRED');
+  const history = await api('conversations', 401);
+  assert.equal(history.headers.get('cache-control'), 'no-store');
+  assert.equal((await history.json()).error?.code, 'AUTH_REQUIRED');
+  const mutation = await api('conversations/00000000-0000-4000-8000-000000000001/messages', 204, {
+    method: 'OPTIONS',
+    headers: {
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+    },
+  });
+  assert.equal(mutation.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
   const authOptions = await api('me', 204, {
     method: 'OPTIONS',
     headers: { 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization' },

@@ -1,7 +1,7 @@
 import type { MeResponse } from '@adaptiveai/shared';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
-import { useEffect, useRef, useState } from 'react';
-import { getBrowserAuth, requestSignInLink, verifySession } from '../api/authClient';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getBrowserAuth, requestAccountData, requestSignInLink, verifySession } from '../api/authClient';
 
 export type AuthState = { chatKey: string } & (
   | { status: 'signedIn'; user: MeResponse['user']; message: null }
@@ -152,6 +152,16 @@ export function connectAuth(update: (state: AuthState) => void) {
 
   void restore();
   return {
+    async request(owner: string, path: string, init: RequestInit) {
+      // Stale React callbacks must never operate with another account's credentials.
+      if (status !== 'signedIn' || owner !== chatKey || !token || pending.signal.aborted) {
+        throw new Error('Account changed.');
+      }
+      const current = token;
+      const response = await requestAccountData(current, path, init);
+      if (response.status === 401 && current === token && !pending.signal.aborted) void restore(current);
+      return response;
+    },
     signIn: (email: string) => void signIn(email),
     signOut: () => void signOut(),
     retry: () => void restore(),
@@ -166,6 +176,10 @@ export function connectAuth(update: (state: AuthState) => void) {
 export function useAuth() {
   const [state, setState] = useState(initial);
   const connection = useRef<ReturnType<typeof connectAuth> | null>(null);
+  const request = useCallback(async (owner: string, path: string, init: RequestInit) => {
+    if (!connection.current) throw new Error('Session closed.');
+    return connection.current.request(owner, path, init);
+  }, []);
   useEffect(() => {
     connection.current = connectAuth(setState);
     return () => {
@@ -175,6 +189,7 @@ export function useAuth() {
   }, []);
   return {
     ...state,
+    request,
     signIn: (email: string) => connection.current?.signIn(email),
     signOut: () => connection.current?.signOut(),
     retry: () => connection.current?.retry(),

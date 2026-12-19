@@ -1,6 +1,7 @@
 import {
   type ChatRuntimeResponse,
   type DemoChatResponse,
+  type DemoScenario,
   type HealthResponse,
   MAX_DEMO_BODY_BYTES,
   parseDemoChatRequest,
@@ -8,7 +9,7 @@ import {
 import type { AppConfig } from './config';
 import { type HttpContext, RequestError, readJson } from './http';
 import { MockChatProvider } from './providers/mock';
-import { ProviderUnavailableError } from './providers/provider';
+import { type ChatGenerationInput, ProviderUnavailableError } from './providers/provider';
 
 export function runtimeResponse(config: AppConfig, http: HttpContext): Response {
   const body: ChatRuntimeResponse = {
@@ -41,17 +42,25 @@ export async function demoChatResponse(
   const input = parseDemoChatRequest(await readJson(request, MAX_DEMO_BODY_BYTES));
   if (!input.success) return http.fail(400, 'INVALID_REQUEST', input.message);
 
-  const provider = new MockChatProvider(input.data.scenario);
+  const result = await generateMockReply(
+    { content: input.data.content, signal: request.signal },
+    input.data.scenario,
+  );
+  const body: DemoChatResponse = {
+    requestId: http.requestId,
+    clientRequestId: input.data.clientRequestId,
+    mode: 'mock',
+    model: result.model,
+    message: { id: `mock-${input.data.clientRequestId}`, role: 'assistant', content: result.content },
+  };
+  return http.json(body);
+}
+
+export async function generateMockReply(input: ChatGenerationInput, scenario?: DemoScenario) {
+  const provider = new MockChatProvider(scenario);
   try {
-    const result = await provider.generate({ content: input.data.content, signal: request.signal });
-    const body: DemoChatResponse = {
-      requestId: http.requestId,
-      clientRequestId: input.data.clientRequestId,
-      mode: 'mock',
-      model: provider.model,
-      message: { id: `mock-${input.data.clientRequestId}`, role: 'assistant', content: result.content },
-    };
-    return http.json(body);
+    const result = await provider.generate(input);
+    return { ...result, model: provider.model, finishReason: 'stop' as const };
   } catch (error) {
     if (error instanceof ProviderUnavailableError) {
       throw new RequestError(503, 'DEMO_FAILURE', 'This is a simulated provider failure. Please try again.');

@@ -1,14 +1,17 @@
-import { API_PREFIX } from '@adaptiveai/shared';
+import { API_PREFIX, isUuid } from '@adaptiveai/shared';
 import { checkOrigin, type HttpContext, preflightResponse, RequestError } from './http';
 
 interface ApiRoutes {
   health(): Response;
   runtime(): Response;
   me(): Promise<Response>;
+  conversations(id?: string): Promise<Response>;
   chatPath: `/${string}`;
   chat(): Promise<Response>;
 }
 
+const conversationPath = `${API_PREFIX}/conversations`;
+const authorizedGet = { methods: ['GET'], allowedHeaders: ['authorization'] };
 const readOnly = { methods: ['GET', 'HEAD'], allowedHeaders: [] };
 const jsonPost = { methods: ['POST'], allowedHeaders: ['content-type'] };
 
@@ -19,12 +22,20 @@ function matchRoute(path: string, routes: ApiRoutes) {
     case `${API_PREFIX}/runtime`:
       return { ...readOnly, handle: routes.runtime };
     case `${API_PREFIX}/me`:
-      return { methods: ['GET'], allowedHeaders: ['authorization'], handle: routes.me };
+      return { ...authorizedGet, handle: routes.me };
+    case conversationPath:
+      return { ...authorizedGet, handle: () => routes.conversations() };
     case `${API_PREFIX}${routes.chatPath}`:
       return { ...jsonPost, handle: routes.chat };
-    default:
-      return undefined;
   }
+  if (!path.startsWith(`${conversationPath}/`)) return;
+  const [id, resource, ...extra] = path.slice(conversationPath.length + 1).split('/');
+  if (!isUuid(id) || extra.length || (resource !== undefined && resource !== 'messages')) return;
+  return {
+    methods: resource === 'messages' ? ['GET', 'POST'] : ['PATCH', 'DELETE'],
+    allowedHeaders: ['authorization', 'content-type'],
+    handle: () => routes.conversations(id.toLowerCase()),
+  };
 }
 
 /** Each entry supplies just its own chat route. CORS applies even to routing errors. */

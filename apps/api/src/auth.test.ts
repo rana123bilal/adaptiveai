@@ -74,7 +74,7 @@ describe.each([
     });
   });
 
-  it('reserves the authorization preflight for GET /me on an exact origin', async () => {
+  it('allows the authorization preflight for GET /me and keeps guest routes separate', async () => {
     const preflight = (path: string, method: string, headers = 'Authorization') =>
       handle(
         new Request(`${api}/${path}`, {

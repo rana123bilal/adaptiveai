@@ -87,6 +87,22 @@ function apiOrigin() {
 
 export type Verification = MeResponse | 'rejected' | 'unavailable';
 
+export function requestAccountData(token: string, path: string, init: RequestInit) {
+  if (!/^\/conversations(?:\/[a-f0-9-]+(?:\/messages)?)?(?:\?[^#]*)?$/i.test(path)) {
+    throw new Error('Unsupported account route.');
+  }
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  return fetch(`${apiOrigin()}${API_PREFIX}${path}`, {
+    ...init,
+    headers,
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    credentials: 'omit',
+    cache: 'no-store',
+  });
+}
+
 export async function verifySession(token: string, signal: AbortSignal): Promise<Verification> {
   try {
     const response = await fetch(`${apiOrigin()}${API_PREFIX}/me`, {

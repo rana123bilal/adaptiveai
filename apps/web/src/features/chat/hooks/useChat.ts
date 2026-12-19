@@ -1,15 +1,11 @@
 import { type ChatRuntimeResponse, MAX_MESSAGE_LENGTH } from '@adaptiveai/shared';
 import { useEffect, useRef, useState } from 'react';
 import { ChatRequestError, requestChatReply } from '../api/chatClient';
-import {
-  appendTurn,
-  type Conversation,
-  createConversation,
-  setTurnState,
-  type Turn,
-  type TurnState,
-} from '../model/conversation';
+import type { HistoryClient } from '../api/historyClient';
+import { appendTurn, setTurnState, type Turn, type TurnState } from '../model/conversation';
 import { selectChatHistory } from '../model/history';
+import { confirmTurn } from '../model/savedConversations';
+import { useConversations } from './useConversations';
 
 interface ActiveRequest {
   controller: AbortController;
@@ -17,12 +13,13 @@ interface ActiveRequest {
   turnId: string;
 }
 
-export function useChat(runtime: ChatRuntimeResponse | null) {
-  const [conversations, setConversations] = useState<Conversation[]>(() => [createConversation()]);
-  const first = conversations[0];
-  const [activeId, setActiveId] = useState(first?.id);
+export function useChat(runtime: ChatRuntimeResponse | null, history?: HistoryClient) {
+  const chats = useConversations(history);
+  const { active, updateConversation } = chats;
   const [announcement, setAnnouncement] = useState('');
   const activeRequest = useRef<ActiveRequest | null>(null);
+  // A lost response may have created the chat. Resolve it with the original ID before sending more.
+  const unconfirmed = Boolean(history && !active.saved && active.turns.length);
 
   useEffect(
     () => () => {
@@ -31,13 +28,6 @@ export function useChat(runtime: ChatRuntimeResponse | null) {
     },
     [],
   );
-
-  if (!first) throw new Error('A chat session must contain at least one conversation.');
-  const active = conversations.find((item) => item.id === activeId) ?? first;
-
-  function updateConversation(id: string, update: (item: Conversation) => Conversation) {
-    setConversations((items) => items.map((item) => (item.id === id ? update(item) : item)));
-  }
 
   function updateTurn(request: ActiveRequest, state: TurnState) {
     updateConversation(request.conversationId, (item) => setTurnState(item, request.turnId, state));
@@ -52,7 +42,8 @@ export function useChat(runtime: ChatRuntimeResponse | null) {
   }
 
   async function generate(content: string, retryId?: string) {
-    if (!runtime?.available || activeRequest.current) return;
+    if (!runtime?.available || activeRequest.current || chats.openingList || chats.openingChat) return;
+    if (unconfirmed && !retryId) return;
     const turnId = retryId ?? crypto.randomUUID();
     const operation = { controller: new AbortController(), conversationId: active.id, turnId };
     activeRequest.current = operation;
@@ -64,21 +55,29 @@ export function useChat(runtime: ChatRuntimeResponse | null) {
     }
 
     try {
-      const result = await requestChatReply(
-        runtime,
-        {
-          clientRequestId: turnId,
-          content,
-          history: selectChatHistory(active.turns, retryId),
-        },
-        operation.controller.signal,
-      );
+      const input = { clientRequestId: turnId, content };
+      const { signal } = operation.controller;
+      const result = history
+        ? await history.send(active.id, { ...input, create: !active.saved }, signal)
+        : await requestChatReply(
+            runtime,
+            { ...input, history: selectChatHistory(active.turns, retryId) },
+            signal,
+          );
       // A stopped, switched, or superseded request must never insert a late reply.
       if (activeRequest.current !== operation) return;
-      const truncated = result.mode === 'gemini' && result.finishReason === 'length';
-      updateTurn(operation, { status: 'completed', response: result.message.content, truncated });
+      const response = 'sequence' in result ? result.response : result.message.content;
+      const truncated =
+        'sequence' in result
+          ? result.truncated
+          : result.mode === 'gemini' && result.finishReason === 'length';
+      if ('sequence' in result) {
+        updateConversation(active.id, (item) => confirmTurn(item, result), true);
+      } else {
+        updateTurn(operation, { status: 'completed', response, truncated });
+      }
       setAnnouncement(
-        `AdaptiveAI replied. ${result.message.content}${truncated ? ' Response reached the output limit.' : ''}`,
+        `AdaptiveAI replied. ${response}${truncated ? ' Response reached the output limit.' : ''}`,
       );
     } catch (error) {
       if (activeRequest.current !== operation) return;
@@ -109,26 +108,25 @@ export function useChat(runtime: ChatRuntimeResponse | null) {
   function newConversation() {
     stop();
     setAnnouncement('');
-    const existingEmpty = conversations.find((item) => item.turns.length === 0 && !item.draft);
-    if (existingEmpty) {
-      setActiveId(existingEmpty.id);
-      return;
-    }
-    const created = createConversation();
-    setConversations((items) => [created, ...items]);
-    setActiveId(created.id);
+    chats.newConversation();
   }
 
   function selectConversation(id: string) {
     if (id === active.id) return;
     stop();
     setAnnouncement('');
-    setActiveId(id);
+    chats.selectConversation(id);
+  }
+
+  const actions = chats.actions;
+  async function remove(id: string, signal: AbortSignal) {
+    await actions?.remove(id, signal);
+    if (!signal.aborted && id === active.id) setAnnouncement('');
   }
 
   return {
-    conversations,
-    active,
+    ...chats,
+    actions: actions && { rename: actions.rename, remove },
     announcement,
     setDraft,
     send,
@@ -136,6 +134,7 @@ export function useChat(runtime: ChatRuntimeResponse | null) {
     stop,
     newConversation,
     selectConversation,
+    unconfirmed,
     sending: active.turns.some((turn) => turn.status === 'sending'),
   };
 }

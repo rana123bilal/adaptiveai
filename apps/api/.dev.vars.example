@@ -6,3 +6,5 @@ GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
 # Optional account verification. Match the public project settings in apps/web/.env.local.
 SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
+# npm run history:setup adds HISTORY_WRITE_KEY to .dev.vars for account history.
+# Keep that value only in the Worker secret store. Never use VITE_ for it.
