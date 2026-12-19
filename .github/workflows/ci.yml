@@ -15,6 +15,22 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    concurrency:
+      group: lint-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check formatting, imports and lint rules
+        run: npm run lint
+
   verify:
     concurrency:
       group: ci-${{ github.event_name }}-${{ github.ref }}
@@ -30,7 +46,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - name: Check TypeScript
+        run: npm run typecheck
+      - name: Run unit and architecture tests
+        run: npm test
+      - name: Build frontend and bundle Worker
+        run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Preserve browser failure diagnostics
@@ -46,7 +67,7 @@ jobs:
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_demo
-    needs: verify
+    needs: [lint, verify]
     environment: production
     concurrency:
       group: adaptiveai-production
