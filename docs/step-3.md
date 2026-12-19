@@ -35,12 +35,13 @@ The command enables the local flag explicitly and binds the Worker to loopback. 
 
 | File | Responsibility |
 | --- | --- |
-| `apps/web/src/features/chat/useChatRuntime.ts` | Fetch and validate runtime readiness; cancel stale discovery requests and support reconnect. |
-| `apps/web/src/features/chat/history.ts` | Select bounded completed pairs before the target turn. |
-| `apps/web/src/features/chat/useChat.ts` | Session state, explicit retry/cancellation, and stale-response protection. |
-| `apps/web/src/features/chat/api.ts` | Choose the advertised endpoint and validate its response; no provider fallback. |
+| `apps/web/src/features/chat/hooks/useChatRuntime.ts` | Fetch and validate runtime readiness; cancel stale discovery requests and support reconnect. |
+| `apps/web/src/features/chat/model/history.ts` | Select bounded completed pairs before the target turn. |
+| `apps/web/src/features/chat/hooks/useChat.ts` | Session state, explicit retry/cancellation, and stale-response protection. |
+| `apps/web/src/features/chat/api/chatClient.ts` | Choose the advertised endpoint and validate its response; no provider fallback. |
 | `packages/shared/src/chat.ts` / `gemini-chat.ts` | Common context limits and the strict local request/response contract. |
-| `apps/api/src/local.ts` / `local/app.ts` | Local entry point, host/origin checks, routing, and safe error handling. |
+| `apps/api/src/local.ts` / `local/app.ts` | Local entry point, host and origin checks, and route registration. |
+| `apps/api/src/router.ts` | Shared dispatch, preflight, method checks, and safe HTTP failures. |
 | `apps/api/src/local/config.ts` / `limits.ts` | Local configuration and process-local request accounting. |
 | `apps/api/src/local/instructions.ts` | Versioned, server-owned project instructions; not accepted from the browser. |
 | `apps/api/src/local/routes.ts` | Validate the request, acquire/release a local slot, and return a typed response. |

@@ -26,8 +26,9 @@ export default defineConfig({
     {
       cwd: './apps/api',
       // An explicit env file bypasses Wrangler's automatic .dev.vars lookup.
-      command: `wrangler dev src/index.ts --local --ip ${host} --port ${apiPort} --inspector-port 0`
-        + ` --env-file .dev.vars.example --var DEMO_ENABLED:true --var ALLOWED_ORIGINS:${webOrigin}`,
+      command:
+        `wrangler dev src/index.ts --local --ip ${host} --port ${apiPort} --inspector-port 0` +
+        ` --env-file .dev.vars.example --var DEMO_ENABLED:true --var ALLOWED_ORIGINS:${webOrigin}`,
       env: { CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false', WRANGLER_SEND_METRICS: 'false' },
       url: `${apiOrigin}/api/v1/health`,
       reuseExistingServer: false,

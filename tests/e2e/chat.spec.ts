@@ -1,13 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+import { assistantMessages, sendMessage, userMessages } from './chat';
 
-const userMessages = (page: Page) => page.getByRole('article', { name: 'Your message', exact: true });
-const assistantMessages = (page: Page) => page.getByRole('article', { name: 'AdaptiveAI response', exact: true });
 const demoRoute = '**/api/v1/demo/chat';
-
-async function sendMessage(page: Page, content: string) {
-  await page.getByRole('textbox', { name: 'Message AdaptiveAI' }).fill(content);
-  await page.getByRole('button', { name: 'Send message', exact: true }).click();
-}
 
 async function overrideScenario(page: Page, scenario: 'error' | 'slow') {
   // Keep development controls out of the interface while exercising the real
@@ -18,15 +12,18 @@ async function overrideScenario(page: Page, scenario: 'error' | 'slow') {
   });
 }
 
-test('a message reaches the real Worker and displays its labeled mock response', async ({ page }, testInfo) => {
+test('a message reaches the real Worker and displays its labeled mock response', async ({
+  page,
+}, testInfo) => {
   await page.goto('/');
   await expect(page.getByText('Demo replies · Chats clear on refresh.', { exact: true })).toBeVisible();
-  const responsePromise = page.waitForResponse((response) =>
-    response.url().endsWith('/api/v1/demo/chat') && response.request().method() === 'POST');
+  const responsePromise = page.waitForResponse(
+    (response) => response.url().endsWith('/api/v1/demo/chat') && response.request().method() === 'POST',
+  );
   await sendMessage(page, 'How does memory work?');
   const response = await responsePromise;
   expect(response.status()).toBe(200);
-  const body = await response.json() as { mode: string; model: string; message: { content: string } };
+  const body = (await response.json()) as { mode: string; model: string; message: { content: string } };
   expect(body.mode).toBe('mock');
   expect(body.model).toBe('adaptiveai-mock-v1');
   await expect(userMessages(page)).toHaveCount(1);
@@ -35,7 +32,11 @@ test('a message reaches the real Worker and displays its labeled mock response',
   await expect(page.getByRole('status').filter({ hasText: 'AdaptiveAI replied.' })).toHaveCount(1);
   await expect(page.getByRole('textbox', { name: 'Message AdaptiveAI' })).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Stop response', exact: true })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('conversation.png'), fullPage: true, animations: 'disabled' });
+  await page.screenshot({
+    path: testInfo.outputPath('conversation.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
 });
 
 test('a failed response retries the existing turn without duplicating the message', async ({ page }) => {
@@ -59,8 +60,9 @@ test('a failed response retries the existing turn without duplicating the messag
 test('stopping a slow request aborts its fetch and permits a clean retry', async ({ page }) => {
   await page.goto('/');
   await overrideScenario(page, 'slow');
-  const requestPromise = page.waitForRequest((request) =>
-    request.url().endsWith('/api/v1/demo/chat') && request.method() === 'POST');
+  const requestPromise = page.waitForRequest(
+    (request) => request.url().endsWith('/api/v1/demo/chat') && request.method() === 'POST',
+  );
   await sendMessage(page, 'Explain evaluation');
   const request = await requestPromise;
   const failurePromise = page.waitForEvent('requestfailed', (failedRequest) => failedRequest === request);
@@ -94,7 +96,9 @@ test('session conversations stay separate and disappear after reload', async ({ 
   await expect(userMessages(page)).toHaveCount(0);
   await expect(assistantMessages(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Open conversation: Explain memory', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Open conversation: Explain memory', exact: true }),
+  ).toHaveCount(0);
 });
 
 test('message HTML is rendered as text and cannot run a script', async ({ page }) => {
@@ -154,7 +158,9 @@ test('a late response from a cancelled conversation cannot enter the new chat', 
         const options = { ...init };
         delete options.signal;
         const response = await nativeFetch(input, options);
-        await new Promise<void>((resolve) => { harness.releaseDelayedDemo = resolve; });
+        await new Promise<void>((resolve) => {
+          harness.releaseDelayedDemo = resolve;
+        });
         return response;
       }
       return nativeFetch(input, init);
@@ -162,7 +168,9 @@ test('a late response from a cancelled conversation cannot enter the new chat', 
   });
   await page.goto('/');
   await sendMessage(page, 'Explain memory');
-  await page.waitForFunction(() => typeof (window as Window & { releaseDelayedDemo?: () => void }).releaseDelayedDemo === 'function');
+  await page.waitForFunction(
+    () => typeof (window as Window & { releaseDelayedDemo?: () => void }).releaseDelayedDemo === 'function',
+  );
   await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
   await sendMessage(page, 'Explain the architecture');
   await expect(assistantMessages(page)).toHaveCount(1);
@@ -181,7 +189,9 @@ test('a late response from a cancelled conversation cannot enter the new chat', 
   await expect(page.getByRole('button', { name: 'Retry response', exact: true })).toBeVisible();
 });
 
-test('reduced motion keeps the composer and dialogs usable without horizontal overflow', async ({ page }, testInfo) => {
+test('reduced motion keeps the composer and dialogs usable without horizontal overflow', async ({
+  page,
+}, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const composer = page.getByRole('textbox', { name: 'Message AdaptiveAI' });

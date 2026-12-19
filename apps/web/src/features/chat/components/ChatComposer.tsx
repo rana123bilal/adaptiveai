@@ -1,7 +1,8 @@
-import { useEffect, type RefObject } from 'react';
+import './ChatComposer.css';
 import { MAX_MESSAGE_LENGTH } from '@adaptiveai/shared';
+import { type RefObject, useEffect } from 'react';
 import { Icon, type IconName } from '../../../components/Icon';
-import type { ChatConnection } from '../useChatRuntime';
+import type { ChatConnection } from '../hooks/useChatRuntime';
 import { ChatConnectionNotice } from './ChatConnectionNotice';
 
 const starters: { icon: IconName; title: string; prompt: string }[] = [
@@ -24,10 +25,19 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
-  inputRef, conversationId, draft, sending, showStarters, connection, onRetryConnection,
-  onDraftChange, onSend, onStop,
+  inputRef,
+  conversationId,
+  draft,
+  sending,
+  showStarters,
+  connection,
+  onRetryConnection,
+  onDraftChange,
+  onSend,
+  onStop,
 }: ChatComposerProps) {
   const canSend = connection.status === 'ready' && connection.runtime.available;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Re-measure the mounted textarea after edits and conversation switches.
   useEffect(() => {
     const element = inputRef.current;
     if (!element) return;
@@ -38,8 +48,16 @@ export function ChatComposer({
   return (
     <div className="composer-dock">
       <div className={`composer-frame ${sending ? 'is-sending' : ''}`}>
-        <form className="composer" onSubmit={(event) => { event.preventDefault(); onSend(); }}>
-          <label className="sr-only" htmlFor="message-input">Message AdaptiveAI</label>
+        <form
+          className="composer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSend();
+          }}
+        >
+          <label className="sr-only" htmlFor="message-input">
+            Message AdaptiveAI
+          </label>
           <textarea
             ref={inputRef}
             id="message-input"
@@ -58,15 +76,25 @@ export function ChatComposer({
           />
           <div className="composer-toolbar">
             <div className="composer-right">
-              <span className={`character-count ${draft.length > 3_600 ? 'visible' : ''}`}>
-                {draft.length.toLocaleString()} / 4,000
+              <span className={`character-count ${draft.length > MAX_MESSAGE_LENGTH * 0.9 ? 'visible' : ''}`}>
+                {draft.length.toLocaleString()} / {MAX_MESSAGE_LENGTH.toLocaleString()}
               </span>
               {sending ? (
-                <button type="button" className="send-button stop-button" aria-label="Stop response" onClick={onStop}>
+                <button
+                  type="button"
+                  className="send-button stop-button"
+                  aria-label="Stop response"
+                  onClick={onStop}
+                >
                   <Icon name="stop" size={17} />
                 </button>
               ) : (
-                <button type="submit" className="send-button" aria-label="Send message" disabled={!canSend || !draft.trim()}>
+                <button
+                  type="submit"
+                  className="send-button"
+                  aria-label="Send message"
+                  disabled={!canSend || !draft.trim()}
+                >
                   <Icon name="arrow" size={21} />
                 </button>
               )}
@@ -76,19 +104,23 @@ export function ChatComposer({
       </div>
 
       {showStarters && (
-        <div className="starter-grid" aria-label="Conversation starters">
+        <section className="starter-grid" aria-label="Conversation starters">
           {starters.map((item, index) => (
             <button
+              type="button"
               className="starter-card"
               key={item.title}
               style={{ animationDelay: `${120 + index * 70}ms` }}
               onClick={() => onSend(item.prompt)}
               disabled={!canSend}
             >
-              <div className="starter-title"><Icon name={item.icon} size={17} /><span>{item.title}</span></div>
+              <div className="starter-title">
+                <Icon name={item.icon} size={17} />
+                <span>{item.title}</span>
+              </div>
             </button>
           ))}
-        </div>
+        </section>
       )}
       <ChatConnectionNotice connection={connection} onRetry={onRetryConnection} />
     </div>

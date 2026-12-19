@@ -1,0 +1,58 @@
+.orb-scene {
+  position: relative;
+  width: 190px;
+  height: 190px;
+  flex: 0 0 auto;
+  margin: 0 auto;
+  isolation: isolate;
+  animation: orb-float 7s ease-in-out infinite;
+}
+.orb-halo {
+  position: absolute;
+  inset: 10%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #273bd3 0%, #28279d 33%, #10536f 62%, transparent 74%);
+  filter: blur(26px);
+  opacity: 0.24;
+  transform: translateY(12px) scale(1.15);
+}
+.orb-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.orb-canvas[data-ready="true"] {
+  opacity: 1;
+}
+.orb-fallback {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 30% 19%, rgb(174 217 255 / 70%), transparent 11%),
+    radial-gradient(ellipse at 70% 70%, #5ce7fa 0%, transparent 21%),
+    radial-gradient(ellipse at 35% 40%, #050811 14%, transparent 52%),
+    conic-gradient(from 10deg, #141b6a, #5a2aa4, #080915, #197dbc, #151b64, #e46533, #1d1055, #141b6a);
+  box-shadow:
+    inset 0 0 4px #8eabf0,
+    inset -10px -15px 24px #030613,
+    0 16px 24px rgb(0 0 0 / 30%);
+  transition: opacity 0.6s ease;
+}
+.orb-scene:has(.orb-canvas[data-ready="true"]) .orb-fallback {
+  opacity: 0;
+}
+
+@keyframes orb-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}

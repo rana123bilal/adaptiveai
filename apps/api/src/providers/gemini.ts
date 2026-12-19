@@ -1,5 +1,5 @@
 import { MAX_RESPONSE_LENGTH } from '@adaptiveai/shared';
-import { cancellationError, type ChatGenerationInput, type ChatProvider } from './provider';
+import { type ChatGenerationInput, type ChatProvider, cancellationError } from './provider';
 
 export const GEMINI_DEADLINE_MS = 20_000;
 export const MAX_UPSTREAM_BYTES = 64 * 1_024;
@@ -33,39 +33,57 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export class GeminiChatProvider implements ChatProvider {
   readonly model: string;
 
-  constructor(private readonly apiKey: string, model = DEFAULT_GEMINI_MODEL) {
+  constructor(
+    private readonly apiKey: string,
+    model = DEFAULT_GEMINI_MODEL,
+  ) {
     if (model !== DEFAULT_GEMINI_MODEL) throw new GeminiProviderError('PROVIDER_AUTH_ERROR');
     this.model = model;
   }
 
-  async generate({ content, history = [], signal, instructions }: ChatGenerationInput): Promise<{ content: string; finishReason: 'stop' | 'length' }> {
+  async generate({
+    content,
+    history = [],
+    signal,
+    instructions,
+  }: ChatGenerationInput): Promise<{ content: string; finishReason: 'stop' | 'length' }> {
     if (signal.aborted) throw cancellationError();
     if (!instructions?.trim()) throw new GeminiProviderError('PROVIDER_INVALID_RESPONSE');
     const controller = new AbortController();
     let timedOut = false;
     const onAbort = () => controller.abort();
     signal.addEventListener('abort', onAbort, { once: true });
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, GEMINI_DEADLINE_MS);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, GEMINI_DEADLINE_MS);
     try {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent`, {
-        method: 'POST',
-        // This Worker's compatibility date rejects 'error'. Handle 3xx below without forwarding the key.
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instructions }] },
-          contents: [
-            ...history.map((message) => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] })),
-            { role: 'user', parts: [{ text: content }] },
-          ],
-          generationConfig: { maxOutputTokens: 1_024 },
-        }),
-      });
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent`,
+        {
+          method: 'POST',
+          // This Worker's compatibility date rejects 'error'. Handle 3xx below without forwarding the key.
+          redirect: 'manual',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instructions }] },
+            contents: [
+              ...history.map((message) => ({
+                role: message.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: message.content }],
+              })),
+              { role: 'user', parts: [{ text: content }] },
+            ],
+            generationConfig: { maxOutputTokens: 1_024 },
+          }),
+        },
+      );
       if (!response.ok) {
         void response.body?.cancel().catch(() => undefined);
         if (response.status === 429) throw new GeminiProviderError('PROVIDER_RATE_LIMITED');
-        if (response.status === 401 || response.status === 403) throw new GeminiProviderError('PROVIDER_AUTH_ERROR');
+        if (response.status === 401 || response.status === 403)
+          throw new GeminiProviderError('PROVIDER_AUTH_ERROR');
         if (response.status >= 500) throw new GeminiProviderError('PROVIDER_UNAVAILABLE');
         throw new GeminiProviderError('PROVIDER_INVALID_RESPONSE');
       }
@@ -100,7 +118,9 @@ async function readUpstreamJson(response: Response, signal: AbortSignal): Promis
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
-  const onAbort = () => { void reader.cancel().catch(() => undefined); };
+  const onAbort = () => {
+    void reader.cancel().catch(() => undefined);
+  };
   signal.addEventListener('abort', onAbort, { once: true });
   let bytes = 0;
   let text = '';
@@ -140,19 +160,30 @@ function parseAnswer(value: unknown): { content: string; finishReason: 'stop' | 
   const candidate = value.candidates[0];
   rejectBlockedRatings(candidate.safetyRatings);
   const reason = candidate.finishReason;
-  if (['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'IMAGE_SAFETY'].includes(String(reason))) {
+  if (
+    ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'IMAGE_SAFETY'].includes(
+      String(reason),
+    )
+  ) {
     throw new GeminiProviderError('PROVIDER_BLOCKED');
   }
   if (reason !== 'STOP' && reason !== 'MAX_TOKENS') throw invalid();
-  if (!isRecord(candidate.content) || candidate.content.role !== 'model' || !Array.isArray(candidate.content.parts)) {
+  if (
+    !isRecord(candidate.content) ||
+    candidate.content.role !== 'model' ||
+    !Array.isArray(candidate.content.parts)
+  ) {
     throw new GeminiProviderError('PROVIDER_EMPTY');
   }
   let content = '';
   for (const part of candidate.content.parts) {
     if (!isRecord(part) || (part.thought !== undefined && typeof part.thought !== 'boolean')) throw invalid();
     if (part.thought === true) continue;
-    if (typeof part.text !== 'string'
-      || Object.keys(part).some((key) => !['text', 'thought', 'thoughtSignature'].includes(key))) throw invalid();
+    if (
+      typeof part.text !== 'string' ||
+      Object.keys(part).some((key) => !['text', 'thought', 'thoughtSignature'].includes(key))
+    )
+      throw invalid();
     content += part.text;
     if (content.length > MAX_RESPONSE_LENGTH) throw new GeminiProviderError('PROVIDER_RESPONSE_TOO_LARGE');
   }
@@ -162,8 +193,12 @@ function parseAnswer(value: unknown): { content: string; finishReason: 'stop' | 
 
 function rejectBlockedRatings(ratings: unknown): void {
   if (ratings === undefined) return;
-  if (!Array.isArray(ratings) || ratings.some((rating) => !isRecord(rating)
-    || (rating.blocked !== undefined && typeof rating.blocked !== 'boolean'))) {
+  if (
+    !Array.isArray(ratings) ||
+    ratings.some(
+      (rating) => !isRecord(rating) || (rating.blocked !== undefined && typeof rating.blocked !== 'boolean'),
+    )
+  ) {
     throw new GeminiProviderError('PROVIDER_INVALID_RESPONSE');
   }
   if (ratings.some((rating: Record<string, unknown>) => rating.blocked === true)) {

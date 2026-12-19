@@ -1,13 +1,21 @@
 import {
-  MAX_DEMO_BODY_BYTES, parseDemoChatRequest, type ChatRuntimeResponse, type DemoChatResponse, type HealthResponse,
+  type ChatRuntimeResponse,
+  type DemoChatResponse,
+  type HealthResponse,
+  MAX_DEMO_BODY_BYTES,
+  parseDemoChatRequest,
 } from '@adaptiveai/shared';
 import type { AppConfig } from './config';
-import { readJson, type HttpContext } from './http';
+import { type HttpContext, RequestError, readJson } from './http';
 import { MockChatProvider } from './providers/mock';
 import { ProviderUnavailableError } from './providers/provider';
 
 export function runtimeResponse(config: AppConfig, http: HttpContext): Response {
-  const body: ChatRuntimeResponse = { mode: 'mock', available: config.demoEnabled, model: 'adaptiveai-mock-v1' };
+  const body: ChatRuntimeResponse = {
+    mode: 'mock',
+    available: config.demoEnabled,
+    model: 'adaptiveai-mock-v1',
+  };
   return http.json(body);
 }
 
@@ -22,7 +30,11 @@ export function healthResponse(http: HttpContext): Response {
   return http.json(body);
 }
 
-export async function demoChatResponse(request: Request, config: AppConfig, http: HttpContext): Promise<Response> {
+export async function demoChatResponse(
+  request: Request,
+  config: AppConfig,
+  http: HttpContext,
+): Promise<Response> {
   if (!config.demoEnabled) {
     return http.fail(503, 'DEMO_DISABLED', 'The demo endpoint is disabled in this environment.');
   }
@@ -41,8 +53,8 @@ export async function demoChatResponse(request: Request, config: AppConfig, http
     };
     return http.json(body);
   } catch (error) {
-    if (error instanceof ProviderUnavailableError && !request.signal.aborted) {
-      return http.fail(503, 'DEMO_FAILURE', 'This is a simulated provider failure. Please try again.');
+    if (error instanceof ProviderUnavailableError) {
+      throw new RequestError(503, 'DEMO_FAILURE', 'This is a simulated provider failure. Please try again.');
     }
     throw error;
   }

@@ -1,5 +1,5 @@
 import type { DemoScenario } from '@adaptiveai/shared';
-import { cancellationError, ProviderUnavailableError, type ChatProvider } from './provider';
+import { type ChatProvider, cancellationError, ProviderUnavailableError } from './provider';
 
 /** Fixed scripted replies only. This adapter makes no network or model calls. */
 export class MockChatProvider implements ChatProvider {
@@ -7,7 +7,13 @@ export class MockChatProvider implements ChatProvider {
 
   constructor(private readonly scenario: DemoScenario = 'reply') {}
 
-  async generate({ content, signal }: { content: string; signal: AbortSignal }): Promise<{ content: string }> {
+  async generate({
+    content,
+    signal,
+  }: {
+    content: string;
+    signal: AbortSignal;
+  }): Promise<{ content: string }> {
     await wait(this.scenario === 'slow' ? 5_000 : 600, signal);
     if (this.scenario === 'error') throw new ProviderUnavailableError();
     return { content: createReply(content) };

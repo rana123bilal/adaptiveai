@@ -29,11 +29,13 @@ The browser discovers the runtime at `/api/v1/runtime`; it shows Gemini mode and
 | `npm run dev:web` / `npm run dev:api` | Start either process separately. |
 | `npm run dev:gemini` | Start web and the loopback-only Gemini Worker; requires an ignored backend key. |
 | `npm run dev:api:gemini` | Start only the separate local Gemini Worker. |
-| `npm run typecheck` | Check shared types, frontend, API, and test/configuration files. |
+| `npm run format` | Apply Biome formatting, import organization, and safe fixes. Review the diff before committing. |
+| `npm run lint` | Check formatting, imports, and lint rules without changing files. Warnings fail CI. |
+| `npm run typecheck` | Check shared types, frontend, API, test files, release scripts and tooling. |
 | `npm test` | Run Vitest contract, transport, HTTP, and architecture boundary tests. |
 | `npm run test:watch` | Watch unit tests during development. |
 | `npm run build` | Compile web assets and dry-run bundle the Worker; does not publish. |
-| `npm run check` | Typecheck, unit tests, and both builds. |
+| `npm run check` | Lint, typecheck, unit and architecture tests, then both builds. |
 | `npm run test:e2e` | Start isolated test servers and run browser tests. |
 
 Before the first browser run, use `npx playwright install chromium`. On Linux CI, the workflow uses `npx playwright install --with-deps chromium` to install OS dependencies too. Playwright starts Vite on `127.0.0.1:5193` and the mock Worker on `127.0.0.1:8793`. Both ports must be free. You can leave local Gemini chat running during these tests. Run browser tests separately from `npm run check`.
@@ -127,7 +129,7 @@ The [CI workflow](../.github/workflows/ci.yml) verifies pushes to `main` and pul
 
 In **Actions → CI → Run workflow**, select `main` and enable **Publish the scripted demo to Cloudflare after verification**. The job checks both deployment targets against Cloudflare before publishing. The web build embeds only the public Worker origin. Wrangler deploys the default `src/index.ts` with demo mode enabled and CORS restricted to the configured Pages origin.
 
-The [deployment checks](../scripts/check-demo.mjs) verify the runtime, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build and API address. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
+The [deployment checks](../scripts/check-demo.ts) verify the runtime, CORS, a scripted response and the absence of the local Gemini route before uploading `apps/web/dist`. They then check that Pages serves the expected build and API address. Open the production URL and try a starter to confirm the full browser flow. If a release fails after either upload, check which version is live and restore the previous working deployment for each affected service.
 
 ## Future hosted Gemini chat
 

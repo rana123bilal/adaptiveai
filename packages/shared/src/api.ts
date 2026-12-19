@@ -1,4 +1,4 @@
-import { isRecord } from './validation';
+import { hasValidChatModel, isRecord } from './validation';
 
 export const API_PREFIX = '/api/v1';
 
@@ -22,11 +22,7 @@ export interface ChatRuntimeResponse {
 }
 
 export function isChatRuntimeResponse(value: unknown): value is ChatRuntimeResponse {
-  return isRecord(value)
-    && typeof value.available === 'boolean'
-    && typeof value.model === 'string'
-    && ((value.mode === 'mock' && value.model === 'adaptiveai-mock-v1')
-      || (value.mode === 'gemini' && /^gemini-[a-z0-9.-]{1,80}$/.test(value.model)));
+  return isRecord(value) && typeof value.available === 'boolean' && hasValidChatModel(value);
 }
 
 export interface ApiError {

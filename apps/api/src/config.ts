@@ -5,7 +5,10 @@ export interface Env {
 
 export function readConfig(env: Env) {
   return {
-    allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean),
+    allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
     // This switch only enables the scripted adapter. It never selects a live model.
     demoEnabled: env.DEMO_ENABLED === 'true',
   };

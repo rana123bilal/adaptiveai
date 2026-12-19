@@ -19,11 +19,12 @@ Authentication, Gemini, durable history, vector search, approved memory, feedbac
 | --- | --- |
 | `apps/web/src/App.tsx` | Composes the application from the chat feature. |
 | `apps/web/src/features/chat/ChatWorkspace.tsx` and `components/` | Chat layout, composer, messages, history drawer, and keyboard focus. |
-| `apps/web/src/features/chat/useChat.ts` and `model.ts` | Session conversations, turns, cancellation, retries, and active-request identity. |
-| `apps/web/src/features/chat/api.ts` | HTTP transport, combined abort/timeout signals, response validation, and safe error messages. |
+| `apps/web/src/features/chat/hooks/useChat.ts` and `model/conversation.ts` | Session conversations, turns, cancellation, retries, and active-request identity. |
+| `apps/web/src/features/chat/api/chatClient.ts` | HTTP transport, combined abort/timeout signals, response validation, and safe error messages. |
 | `apps/web/src/components/Orb.tsx` | Decorative local WebGL animation, static fallback, and reduced-motion behavior. |
 | `packages/shared/src/api.ts` / `demo-chat.ts` | Shared API envelopes, demo request/response types, and runtime validation; exported through `index.ts`. |
-| `apps/api/src/index.ts` / `app.ts` | Worker entry point, request dispatch, method checks, and HTTP errors. |
+| `apps/api/src/index.ts` / `app.ts` | Worker entry point and registration of demo routes. |
+| `apps/api/src/router.ts` | Shared routing, CORS, allowed methods, and safe error responses. |
 | `apps/api/src/http.ts` / `config.ts` | Bounded JSON reading, CORS, response headers, and configuration. |
 | `apps/api/src/routes.ts` | Health response and validated mock-chat orchestration. |
 | `apps/api/src/providers/provider.ts` / `mock.ts` | Provider interface and deterministic scripted replies. |
@@ -85,6 +86,6 @@ Messages are rendered as text. A message containing HTML is displayed as text ra
 
 ## Verification and next step
 
-Run `npm run check` for TypeScript, Vitest, and both builds. Unit tests cover request/response validation, Worker HTTP boundaries, and client transport errors; the architecture tests enforce application/shared import direction. Run `npm run test:e2e` for desktop/mobile browser coverage. The browser suite exercises the real local Worker for successful chat and demo error responses, cancellation followed by retry, conversation switching, refresh behavior, keyboard submission and focus recovery, safe text rendering, and reduced-motion layout. Failure and cancellation tests override the outgoing request's `scenario` in Playwright, leaving the normal interface uncluttered. One controlled race test intentionally holds a completed response and ignores abort in the test transport, proving that the active-request guard rejects late results after a conversation switch. Existing successful-chat and reduced-motion tests also save screenshots for visual inspection. CI preserves browser failure reports, traces, and screenshots for seven days. Live model responses are not used in CI.
+Run `npm run check` for formatting, lint, TypeScript, Vitest, and both builds. Unit tests cover request/response validation, Worker HTTP boundaries, and client transport errors; the architecture tests enforce application/shared import direction. Run `npm run test:e2e` for desktop/mobile browser coverage. The browser suite exercises the real local Worker for successful chat and demo error responses, cancellation followed by retry, conversation switching, refresh behavior, keyboard submission and focus recovery, safe text rendering, and reduced-motion layout. Failure and cancellation tests override the outgoing request's `scenario` in Playwright, leaving the normal interface uncluttered. One controlled race test intentionally holds a completed response and ignores abort in the test transport, proving that the active-request guard rejects late results after a conversation switch. Existing successful-chat and reduced-motion tests also save screenshots for visual inspection. CI preserves browser failure reports, traces, and screenshots for seven days. Live model responses are not used in CI.
 
 The next milestone introduces real Gemini generation and cloud deployment. Before that launch, resolve the provider's audience/cost constraints and implement minimal authentication, ownership checks, and durable request budgets. This demo remains useful as a deterministic test fixture after a real provider is added.

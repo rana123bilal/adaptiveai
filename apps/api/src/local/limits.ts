@@ -11,15 +11,24 @@ export class LocalRequestLimiter {
   acquire(now = Date.now()): () => void {
     if (this.active) throw new RequestError(429, 'LOCAL_BUSY', 'A local Gemini request is already running.');
     this.starts = this.starts.filter((time) => time > now - 3_600_000);
-    if (this.starts.length >= LOCAL_REQUESTS_PER_HOUR
-      || this.starts.filter((time) => time > now - 60_000).length >= LOCAL_REQUESTS_PER_MINUTE) {
-      throw new RequestError(429, 'LOCAL_RATE_LIMITED', 'The local request limit has been reached. Try again later.');
+    if (
+      this.starts.length >= LOCAL_REQUESTS_PER_HOUR ||
+      this.starts.filter((time) => time > now - 60_000).length >= LOCAL_REQUESTS_PER_MINUTE
+    ) {
+      throw new RequestError(
+        429,
+        'LOCAL_RATE_LIMITED',
+        'The local request limit has been reached. Try again later.',
+      );
     }
     this.starts.push(now);
     this.active = true;
     let released = false;
     return () => {
-      if (!released) { this.active = false; released = true; }
+      if (!released) {
+        this.active = false;
+        released = true;
+      }
     };
   }
 }

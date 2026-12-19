@@ -27,7 +27,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`check` runs strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Automated tests never call Google. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [release instructions](docs/setup.md#publishing-the-scripted-demo) for the dashboard deployment and optional manual workflow.
+`check` runs Biome, strict TypeScript checks, Vitest, the frontend build, and a Worker dry-run build. Playwright starts isolated mock servers for desktop and mobile Chromium. Tests cover API contracts, conversation context, failure recovery, cancellation, keyboard focus, safe text rendering, and reduced motion. Automated tests never call Google. CI runs on pushes to `main` and pull requests and preserves browser failure diagnostics. See [coding standards](docs/architecture.md#coding-standards) and [release instructions](docs/setup.md#publishing-the-scripted-demo).
 
 ## Design in one minute
 
@@ -76,20 +76,25 @@ The planned learning loop is **feedback → validation → approval → embeddin
 ## Repository layout
 
 ```text
-apps/
-  web/src/
-    features/chat/      Chat UI, session state, model, and API client
-    components/         Reusable icons and decorative orb
-  api/src/              Default Worker, separate local entry, HTTP boundaries, providers
-packages/shared/src/    Framework-independent API contracts and validation
-supabase/
-  migrations/           Reserved for reviewed SQL migrations
-  tests/                Reserved for database/tenant-isolation tests
-tests/e2e/              Playwright tests
-tests/architecture.test.ts  Import-boundary guard
-docs/                   Architecture and implementation plan
-scripts/                Cloudflare target and release checks
-.github/workflows/      CI verification and manual demo release
+apps/web/src/
+  components/            Shared visuals and WebGL rendering
+  features/chat/
+    ChatWorkspace.tsx    Composes the chat screen
+    components/          Chat controls, transcript, drawer and their styles
+    hooks/               React state, cancellation and connection lifecycle
+    model/               Conversation transitions and context selection
+    api/                 Typed transport and response validation
+apps/api/src/
+  index.ts, app.ts       Public Worker and scripted routes
+  http.ts, router.ts     HTTP parsing, CORS, dispatch and errors
+  local.ts, local/       Loopback-only Gemini entry, instructions and limits
+  providers/             Provider interface, mock and Gemini adapters
+packages/shared/src/     API contracts and runtime validation
+supabase/                Reserved for migrations and database tests
+tests/                   Architecture checks and Playwright journeys
+docs/                    Architecture, setup and implementation plans
+scripts/                 Cloudflare target and release checks
+.github/workflows/       CI verification and manual demo release
 ```
 
 The browser and Worker depend on the shared contract and never on each other's source. The [architecture guide](docs/architecture.md#current-module-boundaries) documents each module's responsibility. The schema is currently a design document; there are no applied migrations. Production authentication, tenant isolation, durable quotas, and persistence are not implemented. The default deployment entry has no dependency on the local Gemini implementation, and its mock endpoint defaults to disabled. The local Gemini route requires a loopback host and browser origin; its in-memory limits cannot protect a public service. Health and runtime availability do not verify provider credentials or quota.

@@ -20,10 +20,11 @@ Local Gemini history is a bounded set of completed browser turns, supplied as un
 | --- | --- | --- |
 | `apps/web/src/App.tsx` | Application composition. | Request handling or conversation state. |
 | `apps/web/src/features/chat/ChatWorkspace.tsx` and `components/` | Chat presentation, composer focus, and history dialog. | HTTP parsing or provider selection. |
-| `apps/web/src/features/chat/useChat.ts`, `model.ts`, and `history.ts` | Temporary conversations, bounded completed context, turn states, retries, and active-request identity. | Durable storage or authentication. |
-| `apps/web/src/features/chat/useChatRuntime.ts` and `api.ts` | Runtime readiness, browser transport, deadlines, response validation, and safe errors. | Secrets, automatic fallback, or direct provider access. |
+| `apps/web/src/features/chat/hooks/useChat.ts`, `model/conversation.ts`, and `model/history.ts` | Temporary conversations, bounded completed context, turn states, retries, and active-request identity. | Durable storage or authentication. |
+| `apps/web/src/features/chat/hooks/useChatRuntime.ts` and `api/chatClient.ts` | Runtime readiness, browser transport, deadlines, response validation, and safe errors. | Secrets, automatic fallback, or direct provider access. |
 | `apps/web/src/components/` | Reusable icons and the decorative orb. | Chat state or networking. |
-| `apps/api/src/index.ts` and `app.ts` | Worker entry point, routing, methods, and the HTTP error boundary. | Model implementation or browser UI. |
+| `apps/api/src/index.ts` and `app.ts` | Worker entry point and registration of demo routes. | Model implementation or browser UI. |
+| `apps/api/src/router.ts` | Exact paths, allowed methods, CORS preflight, cancellation, and safe HTTP errors for both entry points. | Provider-specific error interpretation or access decisions. |
 | `apps/api/src/config.ts` and `http.ts` | Parsed configuration, CORS, common response headers, and bounded JSON reading. | Chat-specific reply generation. |
 | `apps/api/src/routes.ts` | Health and mock-chat request orchestration. | A live AI endpoint or a database session. |
 | `apps/api/src/local.ts` and `local/` | Separate local routing, loopback checks, configuration, versioned instructions, and process-local limits. | A production enable switch, authentication, or durable quotas. |
@@ -33,18 +34,26 @@ Local Gemini history is a bounded set of completed browser turns, supplied as un
 Imports follow these directions:
 
 ```text
-web: App → chat workspace → UI components / state hook → API client
-api default: Worker entry → request dispatcher → route handlers → mock
-api local:   local entry → local dispatcher → local route → Gemini adapter
-                         ↓                    ↓
-                   HTTP utilities       configuration
+web: App → chat workspace → UI components
+                          → hooks → conversation model / API client
+api default: index.ts → app.ts → router → demo routes → mock
+api local:   local.ts → loopback checks → router → local routes → Gemini
 
 web ──→ @adaptiveai/shared ←── api
 ```
 
-The browser and Worker never import each other's source. Both use the shared package's public entry point, `index.ts`, for API envelopes, runtime metadata, context limits, and chat contracts. Shared source imports only other shared source; contracts cannot pull browser or server implementation into the opposite bundle. `tests/architecture.test.ts` checks these import boundaries with the installed TypeScript compiler and follows the default Worker's dependency graph to exclude the local implementation and Gemini provider. Shared Gemini contracts remain safe to import. It scans production TypeScript imports, re-exports, and literal dynamic imports; this is a dependency guard, not a security sandbox.
+The browser and Worker never import each other's source. Both use the shared package's public entry point, `index.ts`, for API envelopes, runtime metadata, context limits, and chat contracts. Shared source imports only other shared source; contracts cannot pull browser or server implementation into the opposite bundle. `tests/architecture.test.ts` checks these import boundaries with the installed TypeScript compiler and follows the default Worker's dependency graph to exclude the local implementation and Gemini provider. The same tests keep reusable UI, chat models, browser transport, and provider adapters independent of higher-level modules. It scans production TypeScript imports, re-exports, and literal dynamic imports; this is a dependency guard, not a security sandbox.
 
 Keep a small number of modules with clear responsibilities. Authentication and persistence can add explicit boundaries when implemented; placeholder services and repositories would add indirection without behavior to verify today.
+
+## Coding standards
+
+- Keep changes close to the feature that owns them. Put component styles next to the component. Reserve the global stylesheet for Tailwind, theme values, base styles, and shared motion preferences.
+- Use PascalCase for React component files and `use` prefixes for hooks. Keep conversation transitions and history selection independent of React, network calls, and browser storage.
+- Validate unknown input at the boundary. Export shared contracts from `@adaptiveai/shared`. Keep provider payloads, credentials, and upstream errors inside the Worker.
+- Use strict TypeScript and explicit return paths. Prefer discriminated unions for request state. Narrow unknown values before reading fields. Give any necessary lint exception a specific reason at the line it affects.
+- Place `*.test.ts` beside the implementation. Keep cross-workspace checks in `tests/architecture.test.ts` and browser journeys in `tests/e2e/`. Use synthetic data and mocked provider responses in automation.
+- Run `npm run format` to apply the repository style. Review the diff and run `npm run check` and `npm run test:e2e` before submitting a change. The same checks run in CI.
 
 ## What we are building
 

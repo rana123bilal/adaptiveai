@@ -2,25 +2,60 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
-const { PAGES_PROJECT: project, PAGES_ORIGIN: pages, WORKER_ORIGIN: worker } = process.env;
-assert(/^[a-z0-9][a-z0-9-]{0,62}$/.test(project ?? ''), 'Set the Pages project name.');
-assert(/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.pages\.dev$/.test(pages), 'Set the exact production Pages origin.');
-assert(/^https:\/\/adaptiveai-api\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/.test(worker), 'Set the exact adaptiveai-api Worker origin.');
+function required(name: string): string {
+  const value = process.env[name];
+  assert(value, `Missing ${name}.`);
+  return value;
+}
 
-async function request(url, status = 200, { method = 'GET', headers, body } = {}) {
+const project = required('PAGES_PROJECT');
+const pages = required('PAGES_ORIGIN');
+const worker = required('WORKER_ORIGIN');
+assert(/^[a-z0-9][a-z0-9-]{0,62}$/.test(project), 'Set the Pages project name.');
+assert(
+  /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.pages\.dev$/.test(pages),
+  'Set the exact production Pages origin.',
+);
+assert(
+  /^https:\/\/adaptiveai-api\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/.test(worker),
+  'Set the exact adaptiveai-api Worker origin.',
+);
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'OPTIONS';
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+async function request(url: string, status = 200, options: RequestOptions = {}) {
+  const { method = 'GET', headers } = options;
   const response = await fetch(url, {
-    method, body, redirect: 'error', signal: AbortSignal.timeout(10_000),
+    ...options,
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
     headers: { 'User-Agent': 'AdaptiveAI-deployment-check/1.0', ...headers },
   });
-  assert.equal(response.status, status, `${method} ${new URL(url).hostname} returned HTTP ${response.status}, expected ${status}.`);
+  assert.equal(
+    response.status,
+    status,
+    `${method} ${new URL(url).hostname} returned HTTP ${response.status}, expected ${status}.`,
+  );
   return response;
 }
 
 // Cloudflare can assign a Pages hostname different from the chosen project name.
 async function preflight() {
-  const { CLOUDFLARE_ACCOUNT_ID: id, CLOUDFLARE_WORKERS_API_TOKEN: workersToken, CLOUDFLARE_PAGES_API_TOKEN: pagesToken } = process.env;
-  assert(/^[a-f0-9]{32}$/i.test(id) && workersToken && pagesToken, 'Set all three production Cloudflare secrets.');
-  async function lookup(path, token) {
+  const {
+    CLOUDFLARE_ACCOUNT_ID: id,
+    CLOUDFLARE_WORKERS_API_TOKEN: workersToken,
+    CLOUDFLARE_PAGES_API_TOKEN: pagesToken,
+  } = process.env;
+  assert(
+    /^[a-f0-9]{32}$/i.test(id ?? '') && workersToken && pagesToken,
+    'Set all three production Cloudflare secrets.',
+  );
+  async function lookup(path: string, token: string) {
     const response = await request(`https://api.cloudflare.com/client/v4/accounts/${id}/${path}`, 200, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -36,9 +71,10 @@ async function preflight() {
 }
 
 async function checkWorker() {
-  async function api(path, status = 200, { method, headers, body } = {}) {
+  async function api(path: string, status = 200, options: RequestOptions = {}) {
     const response = await request(`${worker}/api/v1/${path}`, status, {
-      method, body, headers: { Origin: pages, ...headers },
+      ...options,
+      headers: { Origin: pages, ...options.headers },
     });
     assert.equal(response.headers.get('access-control-allow-origin'), status === 403 ? null : pages);
     return response;
@@ -53,11 +89,12 @@ async function checkWorker() {
     method: 'OPTIONS',
     headers: { 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' },
   });
-  assert.match(options.headers.get('access-control-allow-methods'), /\bPOST\b/);
-  assert.match(options.headers.get('access-control-allow-headers'), /\bcontent-type\b/i);
+  assert.match(options.headers.get('access-control-allow-methods') ?? '', /\bPOST\b/);
+  assert.match(options.headers.get('access-control-allow-headers') ?? '', /\bcontent-type\b/i);
   const clientRequestId = crypto.randomUUID();
   const response = await api('demo/chat', 200, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientRequestId, content: 'How does memory work?' }),
   });
   const reply = await response.json();
@@ -68,7 +105,10 @@ async function checkWorker() {
 async function checkPages() {
   const html = await readFile('apps/web/dist/index.html', 'utf8');
   const entry = html.match(/src="(\/assets\/[\w.-]+\.js)"/)?.[1];
-  assert(entry && (await (await request(pages)).text()).includes(entry), 'Pages has not served this build yet.');
+  assert(
+    entry && (await (await request(pages)).text()).includes(entry),
+    'Pages has not served this build yet.',
+  );
   const script = await (await request(pages + entry)).text();
   assert(script.includes(worker), 'The published bundle is missing the configured Worker origin.');
 }

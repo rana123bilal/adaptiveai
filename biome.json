@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "apps/**/src/**/*.{ts,tsx,css}",
+      "packages/**/src/**/*.ts",
+      "tests/**/*.ts",
+      "scripts/**/*.ts",
+      "**/*.config.ts",
+      "**/tsconfig*.json",
+      "biome.json",
+      "!!**/node_modules",
+      "!!**/dist"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "useEditorconfig": true,
+    "indentStyle": "space",
+    "lineWidth": 110
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "trailingCommas": "all" }
+  },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+}

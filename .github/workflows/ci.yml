@@ -67,7 +67,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - name: Confirm both Cloudflare targets before publishing
-        run: node scripts/check-demo.mjs preflight
+        run: node scripts/check-demo.ts preflight
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_WORKERS_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
@@ -86,11 +86,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
       - name: Check mock chat and browser access before publishing Pages
-        run: node scripts/check-demo.mjs worker
+        run: node scripts/check-demo.ts worker
       - name: Upload the static app to Pages
         run: node_modules/.bin/wrangler pages deploy apps/web/dist --project-name "$PAGES_PROJECT" --branch main
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
       - name: Check the published app and its Worker URL
-        run: node scripts/check-demo.mjs pages
+        run: node scripts/check-demo.ts pages
