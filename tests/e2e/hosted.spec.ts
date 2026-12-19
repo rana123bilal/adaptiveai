@@ -155,3 +155,48 @@ for (const reason of ['region', 'configuration'] as const) {
     expect(sends).toBe(0);
   });
 }
+
+test('owner Workers AI uses Cloudflare consent and saved chat without guest or Google routing', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/runtime', (route) =>
+    route.fulfill({
+      json: {
+        ...hosted,
+        trial: true,
+        account: { mode: 'workers-ai', model: '@cf/openai/gpt-oss-20b', available: true },
+      },
+    }),
+  );
+  const attempts: SaveMessageRequest[] = [];
+  await page.route(messages, (route) => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${accessToken}`);
+    const input: SaveMessageRequest = route.request().postDataJSON();
+    attempts.push(input);
+    return route.fulfill({
+      json: {
+        id: input.clientRequestId,
+        sequence: 1,
+        content: input.content,
+        response: 'Owner reply',
+        truncated: false,
+      },
+    });
+  });
+  await followLink(page);
+  await expect(account(page)).toBeVisible();
+  await expect(button(page, 'Live AI')).toHaveCount(0);
+  await expect(page.getByText('Cloudflare Workers AI · 5 sends per day', { exact: false })).toBeVisible();
+  await sendMessage(page, 'Owner question');
+  const dialog = page.getByRole('dialog', { name: 'Before you use Cloudflare Workers AI' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(/Google|Gemini/);
+  await expect(button(page, 'Agree and send')).toBeDisabled();
+  expect(attempts).toHaveLength(0);
+  await dialog.getByRole('checkbox', { name: /Cloudflare Workers AI/ }).check();
+  await button(page, 'Agree and send').click();
+  await expect(assistantMessages(page)).toContainText('Owner reply');
+  expect(attempts).toEqual([
+    { clientRequestId: expect.any(String), content: 'Owner question', create: true, acceptWorkersAI: true },
+  ]);
+});

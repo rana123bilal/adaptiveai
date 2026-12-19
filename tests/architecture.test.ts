@@ -142,6 +142,11 @@ test('the default Worker stays mock-only', () => {
   expect(visited.has(resolve(roots.api, 'providers/gemini.ts'))).toBe(false);
 });
 
+test.each(['index.ts', 'local.ts'])('%s keeps the public Workers AI trial isolated', (entry) => {
+  const visited = workerImports(entry);
+  expect(visited.has(resolve(roots.api, 'providers/workers-ai.ts'))).toBe(false);
+});
+
 test.each([
   ['index.ts', 'local'],
   ['index.ts', 'hosted'],

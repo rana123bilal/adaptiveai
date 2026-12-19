@@ -1,6 +1,6 @@
 # AdaptiveAI API design
 
-The [public Worker](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) serves health, runtime discovery, and scripted demo chat. A separate loopback-only entry point serves local Gemini chat. The Worker now implements authenticated conversation routes. Memory, feedback and evaluation remain planned. Unknown routes, including `/local/chat` on the public Worker, return `404`.
+The [public Worker](https://adaptiveai-api.rana123bilal.workers.dev/api/v1/runtime) serves a live visitor trial, a scripted demo and private owner chat. Separate development entries support local Gemini and scripted chat. Memory, feedback and evaluation remain planned.
 
 Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by the Supabase SDK rather than a duplicate `/login` API.
 
@@ -10,9 +10,10 @@ Base path: `/api/v1`. JSON requests and responses use UTF-8. Auth is managed by 
 | --- | --- | --- | --- |
 | GET, HEAD | `/health` | Public | Worker liveness; no Gemini or database call. |
 | GET, HEAD | `/runtime` | Default Worker; loopback only in local entry | Explicit mode, local availability, and model; never a provider call or secret. |
-| GET | `/me` | Supabase bearer token | Verified account ID and nullable email on either Worker entry. |
-| GET, POST, PATCH, DELETE | [Conversation routes](#conversation-history) | Supabase bearer token | List, open, continue, rename and delete owned chats on either Worker entry. |
-| POST | `/demo/chat` | Demo only; no authentication | Scripted mock response when `DEMO_ENABLED="true"`; no persistence or upstream AI call. |
+| GET | `/me` | Supabase bearer token | Verified account ID and nullable email across all three Worker entries. |
+| GET, POST, PATCH, DELETE | [Conversation routes](#conversation-history) | Supabase bearer token | List, open, continue, rename and delete owned chats across all three Worker entries. |
+| POST | `/demo/chat` | Demo enabled | Scripted response, no persistence or model call. |
+| POST | `/trial/chat` | Hosted visitor, approved origin, no bearer token | Temporary Workers AI response after an atomic quota check. |
 | POST | `/local/chat` | Separate local entry only | Bounded transient context sent to Gemini; no authentication or persistence. Absent from the default Worker. |
 
 The health payload is:
@@ -44,13 +45,14 @@ A missing email is represented by `null`. The response has `Cache-Control: no-st
 | Status | Error | Meaning |
 | --- | --- | --- |
 | 401 | `AUTH_REQUIRED` | Missing, invalid or rejected token. Includes a Bearer challenge. |
+| 403 | `ACCOUNT_RESTRICTED` | The verified account is outside the owner-only deployment. |
 | 503 | `AUTH_NOT_CONFIGURED` | Missing or invalid Worker project settings. |
 | 503 | `AUTH_UNAVAILABLE` | Supabase unavailable, response invalid or verification exceeded five seconds. |
 | 408 | `REQUEST_CANCELLED` | Client cancelled the request. |
 
 ## Conversation history
 
-These endpoints require a verified Supabase bearer token on both Worker entries. Responses use `Cache-Control: no-store`. Guests continue to use the separate chat routes. See the [storage and setup guide](history.md).
+All account endpoints require a verified Supabase bearer token. The hosted entry also requires the configured owner ID. Responses use `Cache-Control: no-store`.
 
 | Method | Path | Successful result |
 | --- | --- | --- |
@@ -76,13 +78,22 @@ A missing or invalid session returns `401`. Foreign and unknown conversations bo
 
 ## Runtime discovery
 
-The frontend GETs `/api/v1/runtime` before enabling send actions:
+The frontend reads `GET /api/v1/runtime` before enabling send actions. A hosted response in a region using Workers AI looks like this.
 
 ```json
-{ "mode": "gemini", "available": true, "model": "gemini-3.5-flash-lite" }
+{
+  "mode": "mock", "model": "adaptiveai-mock-v1", "available": true, "trial": true,
+  "account": { "mode": "workers-ai", "model": "@cf/openai/gpt-oss-20b", "available": true }
+}
 ```
 
-The default entry reports `mode: "mock"`, `model: "adaptiveai-mock-v1"`, and availability matching the demo flag. The local entry reports Gemini mode and checks its explicit local flag, key shape, and allowlisted model. Neither response includes credentials or proves upstream account access/quota. A failed or invalid discovery response disables sending and offers a connection retry; it never implies mock availability. The server controls the runtime, and the browser has no provider-selection override.
+The top-level mode describes the original guest endpoint. When `trial` is true the interface opens the live visitor workspace first. The separate `account` field identifies the server-selected provider for signed-in conversations. For Gemini it contains `mode: "gemini"` and `model: "gemini-3.5-flash-lite"`. Readiness checks configuration only.
+
+## Hosted requests
+
+- `POST /trial/chat` uses the same JSON input as the local chat example below. It accepts a UUID, prompt and bounded completed history. The reply uses `mode: "workers-ai"`, `model: "@cf/openai/gpt-oss-20b"`, a request ID, a client request ID, an assistant message and finish reason. No transcript is written.
+- Hosted account sends extend the earlier saved message example with exactly one provider confirmation, `"acceptGemini": true` or `"acceptWorkersAI": true`. A missing confirmation, wrong provider or unverified email returns 403.
+- The Worker returns 429 for per-user, project or burst limits and 503 if it cannot verify quota. Repeating a spent request without a committed response returns 409. [Hosted chat](hosted-chat.md) documents the two independent budgets.
 
 ## Implemented mock chat exchange
 

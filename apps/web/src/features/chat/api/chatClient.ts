@@ -7,6 +7,8 @@ import {
   isChatRuntimeResponse,
   isDemoChatResponse,
   isGeminiChatResponse,
+  isTrialChatResponse,
+  type TrialChatResponse,
 } from '@adaptiveai/shared';
 
 import { ChatRequestError, invalidResponse, requestJson } from './transport';
@@ -47,17 +49,20 @@ export async function requestDemoReply(
 }
 
 export async function requestChatReply(
-  runtime: ChatRuntimeResponse,
+  runtime: Pick<ChatRuntimeResponse, 'available' | 'model'> & {
+    mode: ChatRuntimeResponse['mode'] | 'workers-ai';
+  },
   input: GeminiChatRequest,
   signal: AbortSignal,
-): Promise<DemoChatResponse | GeminiChatResponse> {
+): Promise<DemoChatResponse | GeminiChatResponse | TrialChatResponse> {
   if (!runtime.available)
     throw new ChatRequestError('The chat server is unavailable. Retry the connection.', 'UNAVAILABLE');
   if (runtime.mode === 'mock') {
     return requestDemoReply({ clientRequestId: input.clientRequestId, content: input.content }, signal);
   }
+  const trial = runtime.mode === 'workers-ai';
   const body = await requestJson(
-    '/local/chat',
+    trial ? '/trial/chat' : '/local/chat',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -66,6 +71,10 @@ export async function requestChatReply(
     signal,
     30_000,
   );
+  if (trial) {
+    if (!isTrialChatResponse(body) || body.clientRequestId !== input.clientRequestId) throw invalidResponse();
+    return body;
+  }
   if (!isGeminiChatResponse(body) || body.clientRequestId !== input.clientRequestId) throw invalidResponse();
   return body;
 }

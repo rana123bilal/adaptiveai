@@ -88,3 +88,15 @@ describe('conversation contracts', () => {
     expect(isPreparedTurn({ turn: null, history: Array(7).fill(turn) })).toBe(false);
   });
 });
+
+it('accepts consent for exactly one provider and never converts Gemini consent to Workers AI consent', () => {
+  const accepted = { ...ask, acceptWorkersAI: true };
+  expect(parseSaveMessageRequest(accepted)).toEqual({
+    success: true,
+    data: { ...accepted, content: 'Hello' },
+  });
+  expect(parseSaveMessageRequest({ ...accepted, acceptGemini: true }).success).toBe(false);
+  for (const acceptWorkersAI of [false, null, 1, 'true', undefined]) {
+    expect(parseSaveMessageRequest({ ...ask, acceptWorkersAI }).success).toBe(false);
+  }
+});

@@ -69,6 +69,7 @@ export function createHistoryClient(request: ChatTransport): HistoryClient {
         content,
         create,
         ...(input.acceptGemini === true && { acceptGemini: true }),
+        ...(input.acceptWorkersAI === true && { acceptWorkersAI: true }),
       });
       if (!isSavedTurn(body) || body.id !== clientRequestId || body.content !== content)
         throw invalidResponse();

@@ -1,6 +1,7 @@
 import { MAX_MESSAGE_LENGTH } from '@adaptiveai/shared';
 import { useEffect, useRef, useState } from 'react';
 import { ChatRequestError, requestChatReply } from '../api/chatClient';
+import { describeChatError } from '../api/chatErrors';
 import type { HistoryClient } from '../api/historyClient';
 import { appendTurn, setTurnState, type Turn, type TurnState } from '../model/conversation';
 import { selectChatHistory } from '../model/history';
@@ -14,7 +15,10 @@ interface ActiveRequest {
   turnId: string;
 }
 
+type Provider = 'workers-ai' | 'gemini';
+
 interface PendingConsent {
+  provider: Provider;
   conversationId: string;
   content: string;
   retryId: string | undefined;
@@ -26,7 +30,7 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
   const [announcement, setAnnouncement] = useState('');
   const activeRequest = useRef<ActiveRequest | null>(null);
   // This ref dies with the owner-keyed workspace, including on sign-out or page reload.
-  const approved = useRef(false);
+  const approved = useRef<Provider | null>(null);
   const [pendingConsent, setPendingConsent] = useState<PendingConsent | null>(null);
   // A lost response may have created the chat. Resolve it with the original ID before sending more.
   const unconfirmed = Boolean(history && !active.saved && active.turns.length);
@@ -54,9 +58,9 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
   async function generate(content: string, retryId?: string) {
     if (!runtime?.available || activeRequest.current || chats.openingList || chats.openingChat) return;
     if (unconfirmed && !retryId) return;
-    if (runtime.hosted && !history) return;
-    if (runtime.hosted && !approved.current) {
-      setPendingConsent({ conversationId: active.id, content, retryId });
+    if (runtime.hosted && (!history || runtime.mode === 'mock')) return;
+    if (runtime.hosted && runtime.mode !== 'mock' && approved.current !== runtime.mode) {
+      setPendingConsent({ provider: runtime.mode, conversationId: active.id, content, retryId });
       return;
     }
     const turnId = retryId ?? crypto.randomUUID();
@@ -78,7 +82,8 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
             {
               ...input,
               create: !active.saved,
-              ...(runtime.hosted && approved.current && { acceptGemini: true }),
+              ...(runtime.hosted && approved.current === 'gemini' && { acceptGemini: true }),
+              ...(runtime.hosted && approved.current === 'workers-ai' && { acceptWorkersAI: true }),
             },
             signal,
           )
@@ -91,9 +96,7 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
       if (activeRequest.current !== operation) return;
       const response = 'sequence' in result ? result.response : result.message.content;
       const truncated =
-        'sequence' in result
-          ? result.truncated
-          : result.mode === 'gemini' && result.finishReason === 'length';
+        'sequence' in result ? result.truncated : result.mode !== 'mock' && result.finishReason === 'length';
       if ('sequence' in result) {
         updateConversation(active.id, (item) => confirmTurn(item, result), true);
       } else {
@@ -105,12 +108,13 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
     } catch (error) {
       if (activeRequest.current !== operation) return;
       const code = error instanceof ChatRequestError ? error.code : 'REQUEST_FAILED';
-      if (code === 'GEMINI_CONSENT_REQUIRED') approved.current = false;
+      if (code === 'GEMINI_CONSENT_REQUIRED' || code === 'WORKERS_AI_CONSENT_REQUIRED')
+        approved.current = null;
       const attempted = code === 'GENERATION_ALREADY_ATTEMPTED';
-      let message =
-        error instanceof ChatRequestError ? error.message : 'Something went wrong. Please try again.';
+      let message = describeChatError(error, runtime);
       if (attempted) {
-        message += active.saved ? ' Send a new message to try again.' : ' Start a new chat to try again.';
+        message +=
+          !history || active.saved ? ' Send a new message to try again.' : ' Start a new chat to try again.';
       } else if (
         history &&
         ['NETWORK_ERROR', 'TIMEOUT', 'INVALID_RESPONSE', 'REQUEST_FAILED', 'HISTORY_UNAVAILABLE'].includes(
@@ -128,7 +132,8 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
   function resolveConsent(accept: boolean) {
     setPendingConsent(null);
     if (!accept || !runtime?.hosted || !history || pendingConsent?.conversationId !== active.id) return;
-    approved.current = true;
+    if (runtime.mode !== pendingConsent.provider) return;
+    approved.current = pendingConsent.provider;
     void generate(pendingConsent.content, pendingConsent.retryId);
   }
 
@@ -170,7 +175,7 @@ export function useChat(runtime: ChatRuntime | null, history?: HistoryClient) {
     ...chats,
     actions: actions && { rename: actions.rename, remove },
     announcement,
-    needsConsent: Boolean(pendingConsent),
+    consentProvider: pendingConsent?.provider,
     resolveConsent,
     setDraft,
     send,

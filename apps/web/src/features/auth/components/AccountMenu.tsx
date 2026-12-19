@@ -123,8 +123,8 @@ export function AccountMenu({ auth }: { auth: AuthController }) {
               }}
             >
               <p>
-                Sign-in is reserved for the project owner. Visitors can try the demo without an account. Open
-                your email link in this browser.
+                Sign-in is reserved for the project owner. Visitors can chat without an account. Open your
+                email link in this browser.
               </p>
               <label htmlFor="account-email">Email address</label>
               <input

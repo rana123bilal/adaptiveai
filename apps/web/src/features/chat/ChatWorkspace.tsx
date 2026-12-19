@@ -1,15 +1,15 @@
 import './ChatWorkspace.css';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Orb } from '../../components/Orb';
 import type { HistoryClient } from './api/historyClient';
 import { ChatComposer } from './components/ChatComposer';
 import { ChatTranscript } from './components/ChatTranscript';
 import { ConversationDrawer } from './components/ConversationDrawer';
-import { GeminiConsent } from './components/GeminiConsent';
 import { HistoryStatus } from './components/HistoryStatus';
+import { ProviderConsent } from './components/ProviderConsent';
 import { useChat } from './hooks/useChat';
-import { useChatRuntime } from './hooks/useChatRuntime';
+import { liveTrial, useChatRuntime } from './hooks/useChatRuntime';
 import type { Turn } from './model/conversation';
 
 interface ChatWorkspaceProps {
@@ -18,13 +18,27 @@ interface ChatWorkspaceProps {
 }
 
 export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
-  const { connection, retryConnection } = useChatRuntime(Boolean(history));
+  const { connection: server, retryConnection } = useChatRuntime(Boolean(history));
+  const standardRuntime = server.status === 'ready' ? server.runtime : null;
+  const [demo, setDemo] = useState(false);
+  const hasTrial = Boolean(!history && standardRuntime?.trial);
+  const live = hasTrial && !demo;
+  // Separate in-memory conversations prevent scripted answers or drafts from entering live prompts.
+  const standardChat = useChat(standardRuntime, history);
+  const trialChat = useChat(hasTrial ? liveTrial : null);
+  const chat = live ? trialChat : standardChat;
+  const connection = live ? { status: 'ready' as const, runtime: liveTrial } : server;
   const runtime = connection.status === 'ready' ? connection.runtime : null;
-  const chat = useChat(runtime, history);
   const drawer = useRef<HTMLDialogElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const opening = chat.openingList ? chat.conversationPage : chat.openingChat ? chat.messagePage : null;
   const isEmpty = chat.active.turns.length === 0;
+
+  function selectDemo(next: boolean) {
+    if (next === demo) return;
+    chat.stop();
+    setDemo(next);
+  }
 
   function newChat() {
     chat.newConversation();
@@ -97,6 +111,19 @@ export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
                 </>
               )}
             </div>
+            {hasTrial && (
+              <fieldset className="mode-switch">
+                <legend className="sr-only">Guest chat mode</legend>
+                <button type="button" aria-pressed={live} onClick={() => selectDemo(false)}>
+                  <Icon name="spark" size={16} />
+                  Live AI
+                </button>
+                <button type="button" aria-pressed={demo} onClick={() => selectDemo(true)}>
+                  <Icon name="chat" size={15} />
+                  Demo
+                </button>
+              </fieldset>
+            )}
             {account}
           </header>
           <main className={`chat-content ${isEmpty ? 'is-empty' : 'has-messages'}`}>
@@ -113,6 +140,13 @@ export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
                 <Orb />
                 <div className="welcome-copy">
                   <h1>How can I help today?</h1>
+                  {hasTrial && (
+                    <p className="mode-description">
+                      {live
+                        ? 'No sign-up needed. Try a prompt or write your own.'
+                        : 'Explore the project with scripted replies.'}
+                    </p>
+                  )}
                 </div>
               </div>
             ) : (
@@ -148,8 +182,10 @@ export function ChatWorkspace({ account, history }: ChatWorkspaceProps) {
         </section>
       </div>
 
-      {chat.needsConsent && (
-        <GeminiConsent
+      {chat.consentProvider && (
+        <ProviderConsent
+          key={chat.consentProvider}
+          provider={chat.consentProvider}
           onDecision={(accept) => {
             chat.resolveConsent(accept);
             composer.current?.focus();

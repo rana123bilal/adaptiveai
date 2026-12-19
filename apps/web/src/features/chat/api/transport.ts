@@ -26,6 +26,9 @@ const errorMessages: Record<string, string> = {
   LOCAL_ONLY: 'Gemini chat is available only on the local development server.',
   GEMINI_NOT_CONFIGURED: 'Gemini is unavailable. Check the server configuration.',
   GEMINI_CONSENT_REQUIRED: 'Review the Gemini disclosure before sending. If it’s missing, reload the page.',
+  WORKERS_AI_CONSENT_REQUIRED:
+    'Review the Cloudflare Workers AI disclosure before sending. If it’s missing, reload the page.',
+  TRIAL_UNAVAILABLE: 'Live AI is unavailable right now. You can still try the scripted Demo.',
   REGION_UNAVAILABLE: 'Gemini is unavailable in your region.',
   USER_DAILY_LIMIT: 'You’ve reached your daily limit of 5 Gemini sends. Try again tomorrow.',
   PROJECT_DAILY_LIMIT: 'This app has reached its daily Gemini limit. Try again tomorrow.',

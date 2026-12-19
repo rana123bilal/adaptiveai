@@ -6,8 +6,10 @@
   "compatibility_flags": ["enable_request_signal"],
   "workers_dev": true,
   "preview_urls": false,
+  "ai": { "binding": "AI" },
   "vars": {
     "DEMO_ENABLED": "true",
+    "TRIAL_ENABLED": "true",
     "HOSTED_GEMINI_ENABLED": "true",
     "ALLOWED_ORIGINS": "https://adaptiveai.pages.dev",
     // Review against Google's regional availability and unpaid service terms before release.

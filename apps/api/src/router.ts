@@ -9,6 +9,7 @@ interface ApiRoutes {
   conversations(account: VerifiedAccount, id?: string): Promise<Response>;
   chatPath: `/${string}`;
   chat(): Promise<Response>;
+  trial?(): Promise<Response>;
 }
 
 const conversationPath = `${API_PREFIX}/conversations`;
@@ -26,6 +27,8 @@ function matchRoute(path: string, routes: ApiRoutes, http: HttpContext) {
       return { ...authorizedGet, handle: async () => meResponse(await routes.account(), http) };
     case conversationPath:
       return { ...authorizedGet, handle: async () => routes.conversations(await routes.account()) };
+    case `${API_PREFIX}/trial/chat`:
+      return routes.trial ? { ...jsonPost, handle: routes.trial } : undefined;
     case `${API_PREFIX}${routes.chatPath}`:
       return { ...jsonPost, handle: routes.chat };
   }

@@ -22,6 +22,7 @@ export interface SaveMessageRequest {
   content: string;
   create: boolean;
   acceptGemini?: true;
+  acceptWorkersAI?: true;
 }
 
 /** One committed user/assistant pair. The ID is stable across retries. */
@@ -47,8 +48,10 @@ export interface PreparedTurn {
 export function parseSaveMessageRequest(value: unknown): RequestValidation<SaveMessageRequest> {
   if (
     !isRecord(value) ||
-    !hasOnlyKeys(value, ['clientRequestId', 'content', 'create', 'acceptGemini']) ||
+    !hasOnlyKeys(value, ['clientRequestId', 'content', 'create', 'acceptGemini', 'acceptWorkersAI']) ||
     ('acceptGemini' in value && value.acceptGemini !== true) ||
+    ('acceptWorkersAI' in value && value.acceptWorkersAI !== true) ||
+    ('acceptGemini' in value && 'acceptWorkersAI' in value) ||
     !isUuid(value.clientRequestId) ||
     typeof value.create !== 'boolean'
   ) {
@@ -60,6 +63,7 @@ export function parseSaveMessageRequest(value: unknown): RequestValidation<SaveM
   }
   const data: SaveMessageRequest = { clientRequestId: value.clientRequestId, content, create: value.create };
   if (Object.hasOwn(value, 'acceptGemini') && value.acceptGemini === true) data.acceptGemini = true;
+  if (Object.hasOwn(value, 'acceptWorkersAI') && value.acceptWorkersAI === true) data.acceptWorkersAI = true;
   return { success: true, data };
 }
 

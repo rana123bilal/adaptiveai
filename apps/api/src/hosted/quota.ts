@@ -3,15 +3,25 @@ import { type SupabaseSession, supabaseJson } from '../supabase';
 
 const unavailable = () => new RequestError(503, 'QUOTA_UNAVAILABLE', 'Chat limits could not be verified.');
 
+type Visitor = Pick<SupabaseSession, 'project' | 'signal'> & { visitor: string };
+
 /** Each reservation authorizes one attempt, including failed or cancelled calls. */
-export async function reserveGeneration(session: SupabaseSession, writeKey: string, requestId: string) {
+export async function reserveGeneration(
+  session: SupabaseSession | Visitor,
+  writeKey: string,
+  requestId: string,
+) {
   let result: unknown;
   try {
-    result = await supabaseJson(session, 1_024, {
-      name: 'gemini_reserve',
-      writeKey,
-      params: { p_request_id: requestId.toLowerCase() },
-    });
+    const params = { p_request_id: requestId.toLowerCase() };
+    result =
+      'visitor' in session
+        ? await supabaseJson({ project: session.project, signal: session.signal }, 1_024, {
+            name: 'visitor_reserve',
+            writeKey,
+            params: { ...params, p_visitor: session.visitor },
+          })
+        : await supabaseJson(session, 1_024, { name: 'gemini_reserve', writeKey, params });
   } catch (error) {
     if (session.signal.aborted) throw error;
     throw unavailable();

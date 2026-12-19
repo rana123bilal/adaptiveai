@@ -1,11 +1,23 @@
-import type { ChatRuntimeResponse } from '@adaptiveai/shared';
+import { type ChatRuntimeResponse, WORKERS_AI_MODEL } from '@adaptiveai/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestChatRuntime } from '../api/chatClient';
 
 type HostedRuntime = NonNullable<ChatRuntimeResponse['account']>;
-export type ChatRuntime = Pick<ChatRuntimeResponse, 'mode' | 'available' | 'model'> & {
+export type ChatRuntime = {
+  mode: ChatRuntimeResponse['mode'] | HostedRuntime['mode'];
+  available: boolean;
+  model: string;
   hosted: boolean;
-  reason: HostedRuntime['reason'];
+  reason?: HostedRuntime['reason'];
+  trial?: boolean;
+};
+
+export const liveTrial: ChatRuntime = {
+  mode: 'workers-ai',
+  model: WORKERS_AI_MODEL,
+  available: true,
+  hosted: false,
+  trial: true,
 };
 
 export type ChatConnection =
@@ -27,7 +39,11 @@ export function useChatRuntime(signedIn: boolean) {
         const account = signedIn ? runtime.account : undefined;
         setConnection({
           status: 'ready',
-          runtime: { ...(account ?? runtime), hosted: Boolean(account), reason: account?.reason },
+          runtime: {
+            ...(account ?? runtime),
+            hosted: Boolean(account),
+            trial: !signedIn && runtime.trial === true,
+          },
         });
       })
       .catch(() => {

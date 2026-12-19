@@ -30,3 +30,13 @@ describe('hosted chat discovery', () => {
     expect(isChatRuntimeResponse({ ...account, account })).toBe(false);
   });
 });
+
+it('accepts trial access independently of the signed-in provider and rejects malformed switches', () => {
+  const workers = { mode: 'workers-ai', model: '@cf/openai/gpt-oss-20b', available: true };
+  expect(isChatRuntimeResponse({ ...guest, trial: true, account: workers })).toBe(true);
+  expect(isChatRuntimeResponse({ ...guest, trial: false, account })).toBe(true);
+  expect(isChatRuntimeResponse({ ...guest, trial: 'yes' })).toBe(false);
+  expect(isChatRuntimeResponse({ ...account, trial: true })).toBe(false);
+  expect(isChatRuntimeResponse({ ...guest, account: { ...workers, model: account.model } })).toBe(false);
+  expect(isChatRuntimeResponse({ ...guest, account: { ...account, model: workers.model } })).toBe(false);
+});

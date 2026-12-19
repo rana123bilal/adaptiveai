@@ -112,11 +112,21 @@ async function checkWorker() {
   assert.equal(authOptions.headers.get('access-control-allow-headers')?.toLowerCase(), 'authorization');
   await api('me', 403, { headers: { Origin: 'https://untrusted.invalid' } });
   const model = 'adaptiveai-mock-v1';
-  const { account, ...guest } = await (await api('runtime')).json();
+  const { account, trial, ...guest } = await (await api('runtime')).json();
   assert.deepEqual(guest, { mode: 'mock', model, available: true });
-  assert.equal(account.mode, 'gemini');
-  assert.equal(account.model, 'gemini-3.5-flash-lite');
-  assert(account.available === true || (account.available === false && account.reason === 'region'));
+  assert.equal(trial, true);
+  assert.equal(account.available, true);
+  assert(
+    (account.mode === 'gemini' && account.model === 'gemini-3.5-flash-lite') ||
+      (account.mode === 'workers-ai' && account.model === '@cf/openai/gpt-oss-20b'),
+  );
+  // Exercise trial routing without spending a live request on every deployment.
+  await api('trial/chat', 403, { method: 'POST', headers: { Origin: 'https://untrusted.invalid' } });
+  await api('trial/chat', 400, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
   const privateRoute = await api('conversations/00000000-0000-4000-8000-000000000001/messages', 401, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

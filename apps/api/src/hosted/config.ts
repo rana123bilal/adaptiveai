@@ -1,11 +1,14 @@
 import { isUuid } from '@adaptiveai/shared';
 import { type Env, readConfig } from '../config';
+import type { WorkersAI } from '../workers-ai';
 
 export interface HostedEnv extends Env {
   HOSTED_GEMINI_ENABLED?: string;
   GEMINI_ALLOWED_COUNTRIES?: string;
   GEMINI_API_KEY?: string;
   GEMINI_OWNER_ID?: string;
+  TRIAL_ENABLED?: string;
+  AI?: WorkersAI;
 }
 
 // Always exclude the EEA, Switzerland and the UK, even if a deployment lists them.
@@ -17,11 +20,19 @@ const excluded = new Set(
 );
 
 // A standard Fetch request has no trusted location. Only Workers supply this metadata.
-type EdgeRequest = Request & { readonly cf?: { country?: string; isEUCountry?: unknown } };
+export type EdgeRequest = Request & { readonly cf?: { country?: string; isEUCountry?: unknown } };
 
 export function readHostedConfig(request: EdgeRequest, env: HostedEnv) {
   const config = readConfig(env);
   const ownerId = isUuid(env.GEMINI_OWNER_ID) ? env.GEMINI_OWNER_ID.toLowerCase() : undefined;
+  const ai = typeof env.AI?.run === 'function' ? env.AI : undefined;
+  const trial = Boolean(
+    env.TRIAL_ENABLED === 'true' &&
+      ai &&
+      config.supabase &&
+      config.historyWriteKey &&
+      config.allowedOrigins.length,
+  );
   const apiKey = env.GEMINI_API_KEY ?? '';
   const countries = (env.GEMINI_ALLOWED_COUNTRIES ?? '').split(',').map((code) => code.trim());
   const configured = Boolean(
@@ -41,7 +52,9 @@ export function readHostedConfig(request: EdgeRequest, env: HostedEnv) {
       !excluded.has(country) &&
       countries.includes(country),
   );
-  return { ...config, ownerId, apiKey, configured, eligible };
+  // Choose one account provider from trusted metadata before inspecting the request body.
+  const accountAI = !eligible && ownerId && config.supabase && config.historyWriteKey ? ai : undefined;
+  return { ...config, ownerId, apiKey, configured, eligible, accountAI, ai, trial };
 }
 
 export type HostedConfig = ReturnType<typeof readHostedConfig>;

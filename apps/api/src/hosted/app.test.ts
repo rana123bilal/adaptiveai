@@ -391,3 +391,126 @@ describe('durable hosted Gemini reservations', () => {
     expect(upstream).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('owner provider selection', () => {
+  const withWorkers = { ...prompt, acceptWorkersAI: true };
+  const ai = () => ({ run: vi.fn().mockResolvedValue({ response: 'Cloudflare reply' }) });
+  const model = '@cf/openai/gpt-oss-20b';
+
+  it('advertises only the account provider chosen for the current region', async () => {
+    const config = { ...env, AI: ai(), TRIAL_ENABLED: 'true' };
+    for (const country of ['PT', 'GB', 'CH', 'NO', null]) {
+      const result = await handleHostedRequest(request('/runtime', country), config);
+      const data = await result.json();
+      expect(data).toMatchObject({ trial: true, account: { mode: 'workers-ai', model, available: true } });
+      expect(isChatRuntimeResponse(data)).toBe(true);
+    }
+    const result = await handleHostedRequest(request('/runtime', 'US'), config);
+    expect(await result.json()).toMatchObject({
+      trial: true,
+      account: { mode: 'gemini', model: DEFAULT_GEMINI_MODEL, available: true },
+    });
+    expect(upstream).not.toHaveBeenCalled();
+    expect(config.AI.run).not.toHaveBeenCalled();
+  });
+
+  it('keeps owner chats on the account budget and saves the chosen model with its answer', async () => {
+    const config = { ...env, AI: ai() };
+    const previous = { ...saved, response: 'Cloudflare reply' };
+    respond(account, prepared, reservation, previous, account, { turn: previous, history: [] });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await handleHostedRequest(request(messages, 'PT', withWorkers), config);
+      expect(await result.json()).toEqual(previous);
+    }
+    expect(upstream.mock.calls.map(([url]) => url)).toEqual([
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      `${rpc}/history_prepare`,
+      `${rpc}/gemini_reserve`,
+      `${rpc}/history_append`,
+      `${env.SUPABASE_URL}/auth/v1/user`,
+      `${rpc}/history_prepare`,
+    ]);
+    expect(upstream.mock.calls[2]?.[1]?.headers).toMatchObject({ Authorization: authorization });
+    expect(JSON.parse(String(upstream.mock.calls[3]?.[1]?.body))).toEqual({
+      p_id: id,
+      p_request_id: prompt.clientRequestId,
+      p_content: prompt.content,
+      p_create: false,
+      p_response: previous.response,
+      p_truncated: false,
+      p_model: model,
+      p_sequence: prior.sequence,
+    });
+    expect(config.AI.run).toHaveBeenCalledOnce();
+    expect(config.AI.run).toHaveBeenCalledWith(
+      model,
+      expect.objectContaining({
+        messages: [
+          { role: 'system', content: expect.any(String) },
+          { role: 'user', content: prior.content },
+          { role: 'assistant', content: prior.response },
+          { role: 'user', content: prompt.content },
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it('requires consent specific to the selected provider and a verified owner', async () => {
+    const config = { ...env, AI: ai() };
+    for (const body of [prompt, consent]) {
+      respond(account);
+      await failure(
+        await handleHostedRequest(request(messages, 'PT', body), config),
+        403,
+        'WORKERS_AI_CONSENT_REQUIRED',
+      );
+    }
+    respond(account, { ...account, id: crypto.randomUUID() }, { ...account, email_confirmed_at: null });
+    await failure(await handleHostedRequest(send(withWorkers), config), 403, 'GEMINI_CONSENT_REQUIRED');
+    await failure(
+      await handleHostedRequest(request(messages, 'PT', withWorkers), config),
+      403,
+      'ACCOUNT_RESTRICTED',
+    );
+    await failure(
+      await handleHostedRequest(request(messages, 'PT', withWorkers), config),
+      403,
+      'EMAIL_UNVERIFIED',
+    );
+    expect(upstream.mock.calls.every(([url]) => url === `${env.SUPABASE_URL}/auth/v1/user`)).toBe(true);
+    expect(config.AI.run).not.toHaveBeenCalled();
+  });
+
+  it('never sends a failed prompt to the other provider or persists a partial turn', async () => {
+    const config = { ...env, AI: ai() };
+    respond(account, prepared, reservation);
+    upstream.mockResolvedValueOnce(new Response('PRIVATE', { status: 503 }));
+    await failure(await handleHostedRequest(send(), config), 503, 'PROVIDER_UNAVAILABLE');
+    expect(config.AI.run).not.toHaveBeenCalled();
+    expect(upstream.mock.lastCall?.[0]).toBe(gemini);
+
+    respond(account, prepared, reservation);
+    config.AI.run.mockRejectedValueOnce(new Error('PRIVATE'));
+    await failure(
+      await handleHostedRequest(request(messages, 'PT', withWorkers), config),
+      503,
+      'PROVIDER_UNAVAILABLE',
+    );
+    expect(config.AI.run).toHaveBeenCalledOnce();
+    expect(upstream.mock.lastCall?.[0]).toBe(`${rpc}/gemini_reserve`);
+    expect(upstream).toHaveBeenCalledTimes(7);
+  });
+
+  it('keeps scripted guest replies free of any quota or provider calls when live trial is enabled', async () => {
+    vi.useFakeTimers();
+    const config = { ...env, AI: ai(), TRIAL_ENABLED: 'true' };
+    const req = request('/demo/chat', 'PT', { clientRequestId: prompt.clientRequestId, content: 'Hello' });
+    req.headers.delete('Authorization');
+    const pending = handleHostedRequest(req, config);
+    await vi.runAllTimersAsync();
+    expect(await (await pending).json()).toMatchObject({ mode: 'mock' });
+    expect(upstream).not.toHaveBeenCalled();
+    expect(config.AI.run).not.toHaveBeenCalled();
+  });
+});

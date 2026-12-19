@@ -22,11 +22,25 @@ export type RpcRequest = {
   | { name: 'history_prepare' | 'history_append' | 'gemini_reserve'; writeKey: string }
 );
 
+type AnonymousSession = Pick<SupabaseSession, 'project' | 'signal'> & { token?: never };
+interface VisitorReservation {
+  name: 'visitor_reserve';
+  params: { p_visitor: string; p_request_id: string };
+  writeKey: string;
+}
+
+export function supabaseJson(session: SupabaseSession, maxBytes: number, rpc?: RpcRequest): Promise<unknown>;
+export function supabaseJson(
+  session: AnonymousSession,
+  maxBytes: number,
+  rpc: VisitorReservation,
+): Promise<unknown>;
+
 /** Bound both the response headers and body. Never follow redirects with credentials. */
 export async function supabaseJson(
-  { project, token, signal }: SupabaseSession,
+  { project, token, signal }: SupabaseSession | AnonymousSession,
   maxBytes: number,
-  rpc?: RpcRequest,
+  rpc?: RpcRequest | VisitorReservation,
 ): Promise<unknown> {
   signal.throwIfAborted();
   const controller = new AbortController();
@@ -40,7 +54,7 @@ export async function supabaseJson(
       method: rpc ? 'POST' : 'GET',
       headers: {
         apikey: project.publishableKey,
-        Authorization: `Bearer ${token}`,
+        ...(token && { Authorization: `Bearer ${token}` }),
         ...(rpc && { 'Content-Type': 'application/json' }),
         ...(rpc?.writeKey && { 'x-history-key': rpc.writeKey }),
       },

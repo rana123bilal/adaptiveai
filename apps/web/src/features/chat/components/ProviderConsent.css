@@ -1,4 +1,4 @@
-.gemini-consent {
+.provider-consent {
   width: min(460px, calc(100vw - 28px));
   max-height: calc(100dvh - 28px);
   margin: auto;
@@ -11,22 +11,22 @@
   line-height: 1.55;
   scrollbar-width: thin;
 }
-.gemini-consent[open] {
+.provider-consent[open] {
   animation: rise-in 300ms var(--ease-out) both;
 }
-.gemini-consent .modal-heading h2 {
+.provider-consent .modal-heading h2 {
   font-size: clamp(19px, 5vw, 22px);
 }
-.gemini-consent p {
+.provider-consent p {
   margin-top: 14px;
   color: #b6c8d6;
 }
-.gemini-consent #gemini-limit {
+.provider-consent #provider-limit {
   padding-bottom: 16px;
   border-bottom: 1px solid #2b4355;
   color: #a4dced;
 }
-.gemini-consent label {
+.provider-consent label {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -35,21 +35,21 @@
   margin-top: 16px;
   cursor: pointer;
 }
-.gemini-consent input {
+.provider-consent input {
   flex: none;
   width: 18px;
   height: 18px;
   margin-top: 2px;
   accent-color: var(--cyan);
 }
-.gemini-actions {
+.provider-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 24px;
 }
-.gemini-actions button {
+.provider-actions button {
   min-height: 43px;
   padding: 8px 14px;
   border: 1px solid #345168;
@@ -59,15 +59,15 @@
   font-size: 13px;
   font-weight: 500;
 }
-.gemini-actions button[type="submit"] {
+.provider-actions button[type="submit"] {
   border-color: transparent;
   background: linear-gradient(115deg, #72e0fb, #42c2ec);
   color: #062637;
   font-weight: 600;
 }
-.gemini-actions button:disabled {
+.provider-actions button:disabled {
   opacity: 0.55;
 }
-.gemini-actions button:enabled:hover {
+.provider-actions button:enabled:hover {
   filter: brightness(1.12);
 }
