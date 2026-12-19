@@ -21,7 +21,7 @@ describe('Gemini transport boundary with mocked fetch only', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent`);
     expect(url).not.toContain(testKey);
-    expect(init.redirect).toBe('error');
+    expect(init.redirect).toBe('manual');
     expect(new Headers(init.headers).get('x-goog-api-key')).toBe(testKey);
     const body = JSON.parse(init.body as string) as { contents: { role: string }[]; generationConfig: unknown; systemInstruction: unknown };
     expect(body.contents.map((message) => message.role)).toEqual(['user', 'model', 'user']);
@@ -36,6 +36,7 @@ describe('Gemini transport boundary with mocked fetch only', () => {
   });
 
   it.each([
+    [307, 'PROVIDER_INVALID_RESPONSE'], [308, 'PROVIDER_INVALID_RESPONSE'],
     [429, 'PROVIDER_RATE_LIMITED'], [401, 'PROVIDER_AUTH_ERROR'], [403, 'PROVIDER_AUTH_ERROR'],
     [500, 'PROVIDER_UNAVAILABLE'], [503, 'PROVIDER_UNAVAILABLE'], [400, 'PROVIDER_INVALID_RESPONSE'],
   ])('sanitizes upstream HTTP %s and never retries or reads its error body', async (status, code) => {

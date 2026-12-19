@@ -49,7 +49,8 @@ export class GeminiChatProvider implements ChatProvider {
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent`, {
         method: 'POST',
-        redirect: 'error',
+        // This Worker's compatibility date rejects 'error'. Handle 3xx below without forwarding the key.
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
         signal: controller.signal,
         body: JSON.stringify({
